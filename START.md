@@ -14,7 +14,9 @@
 ## Auftrag bearbeiten
 
 - **Messdaten importieren** öffnet die Vorschau. Spalten und Koordinatenbezug prüfen, dann gültige Punkte importieren.
-- **NAS laden** öffnet die Katasterdatei. Unter **Ebenen** stehen Quelle und Status. Unter **Messdaten importieren → Kartenbezug bestätigen** lässt sich bei fehlendem NAS-Bezug ein dokumentierter EPSG-Code angeben. Für eine abweichende Achsenreihenfolge stehen im NAS-Abschnitt der **Optionen** die E/N-Einstellungen bereit.
+- **NAS laden** öffnet die Katasterdatei. **Zu NAS** blendet eine passend verortete NAS ein und springt zu ihrer Ausdehnung. Unter **Ebenen** stehen Quelle und Status. Dort kannst du benötigte Angaben zu Bezugssystem und Achsenfolge aus den NAS-Unterlagen übernehmen.
+- Unter **Ebenen** lassen sich **Punktnamen** und **Punktcodes** getrennt anzeigen. Die Druckvorschau hat eigene Schalter dafür.
+- Nach dem Zeichnen einer Linie oder eines Rechtecks ist das Objekt ausgewählt. Ziehe es zum Verschieben. Greife den runden **↻**-Griff zum freien Drehen, oder tippe auf **90° drehen**. Zum späteren Bearbeiten tippe das Objekt erneut an.
 - **Zu Messpunkten** passt den Kartenausschnitt an die platzierten Punkte an. Mit **Ansicht → Flurstücks-Info** lassen sich auch Messpunkte antippen.
 - **Plotbox** aktiviert den Arbeitsrahmen. Rahmen aufziehen, an den Ecken korrigieren oder innen verschieben. Danach das gewünschte HWR-Werkzeug wählen.
 - Auf dem iPad zeichnet der Apple Pencil, solange **Mit Finger zeichnen** ausgeschaltet ist. Mit gesetztem Häkchen kann auch ein Finger zeichnen. Zwei Finger bewegen und zoomen die Karte. Am Computer funktionieren Maus und Trackpad.
