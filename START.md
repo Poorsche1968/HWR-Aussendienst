@@ -7,6 +7,10 @@
 3. Auf dem iPad nutze die App als Webseite über HTTPS in Safari. Ein lokaler WLAN-Server mit einer normalen HTTP-Adresse reicht für die Standortfunktion nicht aus. Diese ZIP enthält die App-Dateien. Sie veröffentlicht die App nicht und richtet keine HTTPS-Adresse ein.
 4. Über HTTPS oder localhost kann der Browser nach dem ersten erfolgreichen Aufruf die App-Dateien für einen späteren Offline-Start zwischenspeichern. Eigene Projekte separat sichern. Online-Kartenkacheln werden nicht durch die App für die Offline-Nutzung gespeichert.
 
+## Standortfreigabe
+
+Öffne **Optionen → Standort-Einstellungen**. Dort siehst du, ob die App den Standort anfragen kann. Über **Standort anfragen / erneut versuchen** startest du die Abfrage. Ist die Freigabe auf „Blockieren“ gestellt, ändere sie in den Website-Berechtigungen des Browsers und prüfe die Ortungsdienste des Geräts. Öffne eine blockierte ChatGPT-Vorschau als dieselbe App-Adresse direkt in einem normalen Browser auf demselben Computer.
+
 ## Auftrag bearbeiten
 
 - **Messdaten importieren** öffnet die Vorschau. Spalten und Koordinatenbezug prüfen, dann gültige Punkte importieren.

@@ -177,6 +177,11 @@ body:not(.field-legacy) #btnPdf,body:not(.field-legacy) #btnPng,body:not(.field-
   #fieldHud .btn{padding:4px 6px}
 }
 @media(pointer:coarse){#fieldHud .btn,.field-dialog .btn,#toolbar summary{min-height:44px}}
+
+.field-location-status{background:#edf5f3;border:1px solid #d6e5e3;border-radius:8px;padding:8px 10px;font-weight:650}
+#fieldLocationManual{margin-top:12px}
+#fieldLocationManual summary{cursor:pointer}
+#fieldLocationManual li{margin:.65em 0}
 </style>
 </head>
 <body>
@@ -221,7 +226,7 @@ body:not(.field-legacy) #btnPdf,body:not(.field-legacy) #btnPng,body:not(.field-
         <button class="btn" id="progCancel">Abbrechen</button>
       </div></div>
     </div>
-    <div id="side">
+    <div id="side"><fieldset id="fieldLocationSettings"><legend>Standort</legend><button class="btn" id="fieldLocationOptions" type="button">Standort-Einstellungen öffnen</button><p class="hint" id="fieldLocationSettingsStatus">Standort noch nicht abgefragt.</p></fieldset>
       <fieldset id="gnss" class="gnss"><legend>GNSS / Reach RS4</legend>
         <details class="gnss-main"><summary>Messung und Punktliste öffnen</summary>
         <label>Positionsquelle
@@ -401,7 +406,7 @@ body:not(.field-legacy) #btnPdf,body:not(.field-legacy) #btnPng,body:not(.field-
   <label><input id="fieldLayer_drawing" type="checkbox"> HWR-Zeichnung</label>
   <p id="fieldNasStatus" role="status"></p>
   <div class="row"><button class="btn" id="fieldLayersNas">NAS laden</button><button class="btn" id="fieldBoxClear">Plotbox entfernen</button></div>
-  <label><input id="fieldFollow" type="checkbox"> Mir folgen</label>
+  <button class="btn" id="fieldLayerLocationOptions" type="button">Standort-Einstellungen</button>
 </dialog>
 <dialog id="fieldInspect" class="field-dialog" aria-label="Messpunkt">
   <div class="field-dialog-head"><strong>Messpunkt</strong><button class="btn" id="fieldInspectClose">Schließen</button></div>
@@ -419,6 +424,23 @@ body:not(.field-legacy) #btnPdf,body:not(.field-legacy) #btnPng,body:not(.field-
   <canvas id="fpCanvas" width="650" height="420" aria-label="Blattvorschau"></canvas>
   <p id="fpHint" role="status"></p>
   <div class="row"><button class="btn on" id="fpPdf">PDF speichern</button><button class="btn" id="fpPng">PNG speichern</button></div>
+</dialog>
+
+<dialog id="fieldLocationDialog" class="field-dialog" aria-labelledby="fieldLocationTitle">
+  <div class="field-dialog-head"><strong id="fieldLocationTitle">Standort</strong><button class="btn" id="fieldLocationClose" type="button">Schließen</button></div>
+  <p id="fieldLocationPermission" class="field-location-status" role="status" aria-live="polite"></p>
+  <p id="fieldLocationHelp"></p>
+  <button class="btn on" id="fieldLocationRequest" type="button">Standort anfragen / erneut versuchen</button>
+  <label><input id="fieldFollow" type="checkbox"> Mir folgen</label>
+  <details id="fieldLocationManual">
+    <summary>Freigabe im Browser oder am Gerät prüfen</summary>
+    <ul>
+      <li><strong>Chrome / Edge:</strong> Website-Symbol neben der Adresse öffnen und unter den Website-Berechtigungen <strong>Standort</strong> erlauben oder zurücksetzen.</li>
+      <li><strong>Safari:</strong> Die Einstellungen für diese Website öffnen und <strong>Standort</strong> auf <strong>Fragen</strong> oder <strong>Erlauben</strong> stellen, wenn die Option angezeigt wird.</li>
+      <li><strong>Am Gerät:</strong> In den Datenschutz-Einstellungen prüfen, ob die Ortungsdienste eingeschaltet sind und der Browser sie verwenden darf.</li>
+    </ul>
+  </details>
+  <p class="hint">Der Gerätestandort dient der Orientierung und wird nicht in der Projektdatei gespeichert.</p>
 </dialog>
 
 <dialog id="mdDialog" aria-labelledby="mdTitle">
@@ -3871,24 +3893,106 @@ function fieldPaint(){
   ctx.setTransform(DPR,0,0,DPR,0,0);fieldOverlay();
   if(F.layers.drawing)drawOverlays();
 }
+const fieldGeo={message:'Standort noch nicht abgefragt.',help:'Fordere den Gerätestandort an. Wenn eine Freigabe nötig ist, fragt dein Browser nach.',permission:null,requesting:false,requestId:0};
+function fieldGeoBlock(){
+  if(!window.isSecureContext)return {
+    message:'Standort benötigt eine sichere Adresse.',
+    help:'Öffne die App über HTTPS oder am selben Computer über localhost. Eine normale HTTP-Adresse im WLAN reicht für diese Funktion nicht aus.'
+  };
+  if(!navigator.geolocation)return {
+    message:'In diesem Fenster ist kein Standortzugriff verfügbar.',
+    help:'Öffne die App direkt in Safari, Chrome oder Edge. Prüfe dort die Ortungsdienste des Geräts.'
+  };
+  const policy=document.permissionsPolicy||document.featurePolicy;
+  try{
+    if(policy?.allowsFeature?.('geolocation')===false)return {
+      message:'Das Vorschaufenster blockiert die Standortabfrage.',
+      help:'Öffne dieselbe App-Adresse direkt in Safari, Chrome oder Edge. Die App kann eine Sperre des eingebetteten Fensters nicht aufheben.'
+    };
+  }catch{}
+  return null;
+}
+function fieldGeoDenied(){
+  return {
+    message:'Standortfreigabe fehlt.',
+    help:'Erlaube den Standort für diese Website und prüfe die Ortungsdienste am Gerät. Falls du die ChatGPT-Vorschau verwendest, öffne die App direkt in Safari, Chrome oder Edge und versuche es dort erneut.'
+  };
+}
+function fieldGeoStatus(message,help=''){
+  fieldGeo.message=message;fieldGeo.help=help;
+  $('fieldLocationStatus').textContent=message;
+  $('fieldLocationSettingsStatus').textContent=message;
+  fieldGeoRender();
+}
+function fieldGeoRender(){
+  const blocked=fieldGeoBlock();
+  const denied=fieldGeo.permission?.state==='denied'?fieldGeoDenied():null;
+  const detail=blocked||denied||fieldGeo;
+  $('fieldLocationPermission').textContent=detail.message;
+  $('fieldLocationHelp').textContent=detail.help||'';
+  $('fieldLocationRequest').disabled=!!blocked||fieldGeo.requesting;
+  $('fieldFollow').disabled=!!blocked;
+}
+async function fieldGeoCheckPermission(){
+  if(fieldGeoBlock()||!navigator.permissions?.query||fieldGeo.permission)return;
+  try{
+    const permission=await navigator.permissions.query({name:'geolocation'});
+    fieldGeo.permission=permission;
+    permission.addEventListener?.('change',()=>{
+      if(permission.state==='denied'){
+        fieldStopFollow();F.location=null;requestRender();
+        const denied=fieldGeoDenied();fieldGeoStatus(denied.message,denied.help);
+      }else if(!F.location&&!fieldGeo.requesting){
+        fieldGeoStatus('Standort kann angefragt werden.','Tippe auf „Standort anfragen“, um es erneut zu versuchen.');
+      }else fieldGeoRender();
+    });
+    fieldGeoRender();
+  }catch{}
+}
+function fieldOpenLocation(){
+  if($('fieldLayersDialog').open)$('fieldLayersDialog').close();
+  fieldGeoRender();fieldGeoCheckPermission();
+  if(!$('fieldLocationDialog').open)$('fieldLocationDialog').showModal();
+}
 function fieldSetLocation(result,center=false){
   if(!F.mode)return;
   const {longitude,latitude,accuracy}=result.coords;
   try{
     const [e,n]=proj4('EPSG:4326',FIELD_UTM,[longitude,latitude]);
+    if(![e,n].every(Number.isFinite))throw Error('Ungültige Koordinaten');
     F.location={...fieldWorld(e,n),accuracy:Number.isFinite(accuracy)?accuracy:null};
     if(center&&!S.draft&&!S.drag&&!F.drag)fieldCenter(F.location,Math.max(S.view.zoom,.65));
     requestRender();
-    $('fieldLocationStatus').textContent=Number.isFinite(accuracy)?'Gerätestandort ±'+Math.round(accuracy)+' m':'Gerätestandort';
-  }catch{toast('Gerätestandort konnte nicht in der Karte angezeigt werden.','warn');}
+    fieldGeoStatus(Number.isFinite(accuracy)?'Gerätestandort ±'+Math.round(accuracy)+' m':'Gerätestandort',
+      'Position vom Gerät erhalten. Der Standort dient der Orientierung.');
+    if($('fieldLocationDialog').open&&center)$('fieldLocationDialog').close();
+  }catch{
+    fieldGeoStatus('Gerätestandort konnte nicht angezeigt werden.','Bitte versuche die Standortabfrage erneut.');
+  }
 }
 function fieldLocationError(error){
   if($('fieldFollow').checked)fieldStopFollow();
-  $('fieldLocationStatus').textContent=error?.code===1?'Standortfreigabe fehlt.':'Gerätestandort zurzeit nicht verfügbar.';
+  fieldGeo.requesting=false;
+  const detail=fieldGeoBlock()||(error?.code===1?fieldGeoDenied():error?.code===3?
+    {message:'Die Standortabfrage hat zu lange gedauert.',help:'Versuche es erneut oder prüfe Ortungsdienste und Empfang.'}:
+    {message:'Das Gerät liefert zurzeit keine Position.',help:'Prüfe, ob die Ortungsdienste eingeschaltet sind, und versuche es erneut.'});
+  fieldGeoStatus(detail.message,detail.help);
+  fieldOpenLocation();
 }
 function fieldLocate(){
-  if(!navigator.geolocation||!window.isSecureContext)return fieldLocationError({code:1});
-  navigator.geolocation.getCurrentPosition(result=>fieldSetLocation(result,true),fieldLocationError,{enableHighAccuracy:true,timeout:12000});
+  if(fieldGeoBlock())return fieldLocationError();
+  if(fieldGeo.requesting)return;
+  fieldGeo.requesting=true;
+  const requestId=++fieldGeo.requestId;
+  fieldGeoStatus('Standort wird abgefragt.','Bestätige die Browserabfrage, falls sie angezeigt wird.');
+  const finish=callback=>value=>{
+    if(requestId!==fieldGeo.requestId)return;
+    fieldGeo.requesting=false;callback(value);
+  };
+  try{
+    navigator.geolocation.getCurrentPosition(finish(result=>fieldSetLocation(result,true)),finish(fieldLocationError),
+      {enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  }catch(error){finish(fieldLocationError)(error);}
 }
 function fieldStopFollow(){
   if(F.watch!==null)navigator.geolocation?.clearWatch(F.watch);
@@ -3896,8 +4000,13 @@ function fieldStopFollow(){
 }
 function fieldFollow(){
   if(!$('fieldFollow').checked){fieldStopFollow();return;}
-  if(!navigator.geolocation||!window.isSecureContext){fieldStopFollow();return fieldLocationError({code:1});}
-  F.watch=navigator.geolocation.watchPosition(result=>fieldSetLocation(result,true),fieldLocationError,{enableHighAccuracy:true,timeout:15000});
+  if(fieldGeoBlock()){fieldStopFollow();return fieldLocationError();}
+  if(F.watch!==null)return;
+  fieldGeoStatus('Standort wird abgefragt.','Die Karte folgt dir, sobald das Gerät eine Position liefert.');
+  try{
+    F.watch=navigator.geolocation.watchPosition(result=>fieldSetLocation(result,true),fieldLocationError,
+      {enableHighAccuracy:true,timeout:15000,maximumAge:2000});
+  }catch(error){fieldLocationError(error);}
 }
 function fieldSave(){
   if(S.editing)commitText();
@@ -3910,7 +4019,7 @@ function fieldSave(){
 function fieldValidRect(b){return b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0;}
 function fieldMode(value){
   F.mode=value;document.body.classList.toggle('field-legacy',!value);
-  if(!value)fieldStopFollow();
+  if(!value){fieldStopFollow();++fieldGeo.requestId;fieldGeo.requesting=false;}
 }
 function fieldOpenProject(raw,legacyLoad){
   let data;
@@ -3958,6 +4067,11 @@ function fieldInit(){
   $('fieldLayersNas').onclick=()=>$('fileMap').click();
   $('fieldPoints').onclick=fieldFitPoints;
   $('fieldLocate').onclick=fieldLocate;
+  $('fieldLocationOptions').onclick=fieldOpenLocation;
+  $('fieldLayerLocationOptions').onclick=fieldOpenLocation;
+  $('fieldLocationRequest').onclick=fieldLocate;
+  $('fieldLocationClose').onclick=()=>$('fieldLocationDialog').close();
+  window.addEventListener('focus',fieldGeoRender);
   $('fieldFollow').onchange=fieldFollow;
   $('fieldInspectClose').onclick=()=>$('fieldInspect').close();
   $('fieldBox').onclick=()=>setTool(S.tool==='plotbox'?'hand':'plotbox');
@@ -3988,7 +4102,7 @@ function fieldInit(){
   const legacyLoad=loadProject;
   loadProject=raw=>fieldOpenProject(raw,legacyLoad);
   fieldMode(true);fieldSyncLayers();setTool('hand');fieldStart();
-  window.addEventListener('pagehide',fieldStopFollow);
+  window.addEventListener('pagehide',()=>{fieldStopFollow();++fieldGeo.requestId;fieldGeo.requesting=false;});
   window.addEventListener('online',()=>{F.requestKey='';requestRender();});
   if(navigator.serviceWorker&&window.isSecureContext&&/^https?:$/.test(location.protocol))
     navigator.serviceWorker.register('./sw.js').catch(()=>{});
