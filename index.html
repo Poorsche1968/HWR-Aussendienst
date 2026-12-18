@@ -203,12 +203,125 @@ body:not(.field-legacy) #side:not(.open){display:none}
 #rissMeasureOptions{align-items:center;gap:4px;display:inline-flex}
 #rissMeasureOptions input[type=color],#rissColor{min-height:34px;width:42px;padding:2px}
 #rissMeasureOptions[hidden],.field-legacy #rissMenuOpen,.field-legacy #rissBar{display:none!important}
+/* Arbeitsfläche der Außendienst-Ansicht */
+body:not(.field-legacy){
+  --surface:#fffefa;--ink:#172724;--muted:#526661;--border:#d7e1d9;
+  --canvas:#edf2eb;--quiet:#edf4ef;--active:#d75d16;--active-soft:#fff1df;
+  --panel:var(--surface);--panel2:var(--surface);--txt:var(--ink);--line:var(--border);
+  --accent:#176353;--accent2:#105245;--dock-height:60px;
+  --shadow:0 6px 21px rgba(20,41,34,.13);
+  color:var(--ink);background:var(--canvas);
+}
+body:not(.field-legacy).field-dark{
+  color-scheme:dark;
+  --surface:#192727;--ink:#eef5f1;--muted:#b2c5bd;--border:#3c5150;
+  --canvas:#111d1d;--quiet:#233635;--active:#ffab65;--active-soft:#513523;
+  --accent:#326b5f;--accent2:#4c8779;--shadow:0 6px 24px #0006;
+}
+body:not(.field-legacy) #app>header{
+  padding:8px 14px;gap:6px;color:var(--ink);background:var(--surface);
+  min-height:54px;border-color:var(--border);position:relative;z-index:51;
+}
+body:not(.field-legacy) #app>header h1{
+  display:flex;align-items:center;gap:8px;font-size:15px;letter-spacing:-.3px;margin:0 8px 0 0;
+}
+.hwr-mark{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;
+  background:#155548;color:#fff4d8;font-size:17px;font-weight:800}
+.field-legacy .hwr-mark,.field-legacy .workspace-top{display:none!important}
+body:not(.field-legacy) .btn{
+  color:var(--ink);background:var(--surface);border-color:var(--border);border-radius:8px;
+  font-weight:600;min-height:36px;
+}
+body:not(.field-legacy) #app>header .btn{color:var(--ink);background:var(--surface);border-color:var(--border)}
+body:not(.field-legacy) #app>header .btn:hover,body:not(.field-legacy) .btn:hover{background:var(--quiet)}
+body:not(.field-legacy) .btn.on,body:not(.field-legacy) .tool.on{
+  background:var(--accent);border-color:var(--accent2);color:white;
+}
+body:not(.field-legacy) :is(button,summary,input,select):focus-visible{outline:2px solid var(--active);outline-offset:2px}
+body:not(.field-legacy) #app>header input{color:var(--ink);background:var(--quiet);border-color:var(--border)}
+body:not(.field-legacy) #app>main{display:block}
+body:not(.field-legacy) #stage{position:absolute;inset:0;background:var(--canvas)}
+body:not(.field-legacy) #side.open{bottom:calc(var(--dock-height) + 10px);background:var(--surface);border-color:var(--border)}
+body:not(.field-legacy) #toolbar{
+  position:absolute;z-index:20;bottom:10px;left:50%;transform:translateX(-50%);
+  display:flex;align-items:stretch;flex-direction:row;gap:3px;
+  width:max-content;max-width:calc(100% - 16px);min-height:50px;
+  overflow:visible;padding:4px;background:var(--surface);border:1px solid var(--border);
+  border-radius:14px;box-shadow:var(--shadow);
+}
+body:not(.field-legacy) #toolbar>details{position:relative;min-width:0}
+body:not(.field-legacy) #toolbar summary,body:not(.field-legacy) .dock-action{
+  margin:0;padding:7px 8px;min-height:42px;border-radius:9px;white-space:nowrap;list-style:none;
+  background:transparent;border:0;color:var(--ink);font-weight:650;font-size:12px;
+}
+body:not(.field-legacy) #toolbar summary{display:flex;align-items:center;gap:5px}
+#toolbar summary::-webkit-details-marker,.workspace-menu summary::-webkit-details-marker{display:none}
+body:not(.field-legacy) #toolbar details[open]>summary,
+body:not(.field-legacy) #toolbar details.contains-tool>summary,
+body:not(.field-legacy) .dock-action[aria-pressed=true],
+body:not(.field-legacy) #fieldMove[aria-pressed=true]{color:var(--active);background:var(--active-soft)}
+.dock-icon{font-size:15px;line-height:1}
+body:not(.field-legacy) #toolbar details>div,.workspace-menu>div{
+  position:absolute;display:grid;gap:4px;padding:5px;background:var(--surface);
+  border:1px solid var(--border);border-radius:11px;box-shadow:var(--shadow);
+}
+body:not(.field-legacy) #toolbar details>div{bottom:calc(100% + 10px);left:0;min-width:82px}
+body:not(.field-legacy) #toolbar details:last-child>div{left:auto;right:0}
+body:not(.field-legacy) #toolbar .tool{background:var(--quiet);border-color:var(--border);height:40px}
+body:not(.field-legacy) #toolbar .tool.on{background:var(--active-soft);color:var(--active);border-color:var(--active)}
+.workspace-menu{position:relative}
+.workspace-menu summary{list-style:none;display:flex;align-items:center;cursor:pointer;white-space:nowrap}
+.workspace-menu>div{top:calc(100% + 7px);right:0;min-width:154px}
+.workspace-menu#fieldMapMenu>div{left:0;right:auto}
+.workspace-menu>div .btn{text-align:left;white-space:nowrap}
+.workspace-menu:not([open])>div,body:not(.field-legacy) #toolbar details:not([open])>div{display:none}
+body:not(.field-legacy) #fieldHud{top:12px;left:12px;align-items:start;gap:4px}
+body:not(.field-legacy) #fieldStatus{bottom:calc(var(--dock-height) + 12px);left:12px;color:var(--muted)}
+body:not(.field-legacy) #fieldStatus span:not(:empty){background:var(--surface)}
+body:not(.field-legacy) :is(#fieldEditActions,#rissBar){
+  bottom:calc(var(--dock-height) + 20px);right:12px;left:auto;
+  color:var(--ink);background:var(--surface);border-color:var(--border);box-shadow:var(--shadow);
+}
+body:not(.field-legacy) #rissBar{max-width:min(402px,calc(100% - 24px))}
+#fieldEditTitle{padding:0 6px;color:var(--muted);font-size:12px}
+#rissMeasureOptions label{display:flex;align-items:center;gap:4px;font-size:12px}
+#fieldDemoBadge{border:1px solid var(--border);border-radius:7px;padding:8px;background:var(--active-soft);color:var(--ink)}
+body:not(.field-legacy) footer{background:var(--surface);color:var(--muted);border-color:var(--border);gap:10px}
+body:not(.field-legacy) :is(.field-dialog,#mdDialog){background:var(--surface);color:var(--ink);border-color:var(--border)}
+body.field-dark:not(.field-legacy) :is(.hint,#fieldLocationStatus,.layout-caption){color:var(--muted)}
+body.field-dark:not(.field-legacy) :is(.md-table,.md-item,.field-location-status,#searchRes,#infoCard){background:var(--quiet);color:var(--ink);border-color:var(--border)}
+body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color]),select,textarea){
+  background:var(--quiet);border-color:var(--border);color:var(--ink)
+}
+@media(pointer:coarse){body:not(.field-legacy) :is(.workspace-top,.dock-action,.workspace-menu summary,#toolbar summary,.btn){min-height:44px}}
+@media(max-width:850px){
+  body:not(.field-legacy) #app>header{padding:5px 8px}
+  body:not(.field-legacy) #app>header #searchBox{display:none}
+  body:not(.field-legacy) #fieldPenLabel{display:none}
+}
+@media(max-width:535px){
+  #fieldImportMenu>div{left:0;right:auto}
+  body:not(.field-legacy) #app>header h1{font-size:13px;margin-right:2px}
+  body:not(.field-legacy) #app>header .btn{padding-inline:7px}
+  body:not(.field-legacy) #toolbar{gap:1px;padding:3px}
+  body:not(.field-legacy) #toolbar summary,body:not(.field-legacy) .dock-action{
+    padding:3px 4px;flex-direction:column;justify-content:center;gap:1px;font-size:10px
+  }
+  body:not(.field-legacy) #toolbar .dock-action{display:flex;align-items:center}
+  body:not(.field-legacy) #toolbar details:nth-last-child(-n+3)>div{left:auto;right:0}
+  body:not(.field-legacy):has(#fieldEditActions:not([hidden])) #fieldStatus,
+  body:not(.field-legacy):has(#rissBar:not([hidden])) #fieldStatus{visibility:hidden}
+  body:not(.field-legacy) #stHist{display:none}
+}
+
+.field-legacy #fieldImportMenu #fieldAddNas,.field-legacy #fieldMapMenu{display:none!important}
+.field-legacy .workspace-menu>div{background:var(--panel2);border-color:var(--line)}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>HWR Außendienst</h1>
+    <h1><span class="hwr-mark" aria-hidden="true">⌖</span>HWR Außendienst</h1>
     <div id="searchBox">
       <input id="searchInp" type="text" placeholder="Flurstück suchen (Strg+F)" autocomplete="off">
       <div id="searchRes"></div>
@@ -219,31 +332,36 @@ body:not(.field-legacy) #side:not(.open){display:none}
     <span style="flex:1"></span>
     <button class="btn" id="btnLayout">Layoutbox</button>
     <label id="fieldPenLabel"><input type="checkbox" id="fieldFingerDrawing"> Mit Finger zeichnen</label>
-    <button class="btn" id="btnMeasureImport">Messdaten importieren</button>
-    <button class="btn" id="btnSave">Projekt sichern</button>
-    <button class="btn" id="btnLoad">Projekt laden</button>
+    
+    
+    
+    <details class="workspace-menu" id="fieldImportMenu"><summary class="btn">Import</summary><div><button class="btn" id="fieldAddNas">NAS / Auftrags-Info laden</button><button class="btn" id="btnMeasureImport">Messdaten importieren</button></div></details>
+    <button class="btn workspace-top" id="fieldLayers">Ebenen</button>
+    <button class="btn workspace-top" id="fieldLocate">Standort</button>
+    <details class="workspace-menu" id="fieldProjectMenu"><summary class="btn">Projekt</summary><div><button class="btn" id="btnSave">Projekt sichern</button><button class="btn" id="btnLoad">Projekt laden</button></div></details>
+    <button class="btn workspace-top" id="fieldTheme" type="button" aria-pressed="false" title="Darstellung wechseln">Dunkel</button>
     <button class="btn" id="btnPanel">Optionen</button>
   </header>
   <main>
     <div id="toolbar"></div>
     <div id="stage">
 <div id="fieldHud" aria-label="Kartenwerkzeuge">
-  <button class="btn" id="fieldAddNas">NAS / Auftrags-Info laden</button>
-  <button class="btn" id="fieldGoNas">Zu NAS</button>
-  <button class="btn" id="fieldGoOrder" hidden>Zum Auftragsgebiet</button>
-  <button class="btn" id="fieldLayers">Ebenen</button>
-  <button class="btn" id="fieldLocate">Mein Standort</button>
-  <button class="btn" id="fieldPoints">Zu Messpunkten</button>
-  <button class="btn" id="fieldBox">Plotbox</button>
-  <button class="btn" id="rissMenuOpen">Riss</button>
-  <button class="btn" id="fieldPrint">Drucken</button>
+  <details class="workspace-menu" id="fieldMapMenu"><summary class="btn">Karte</summary>
+    <div><button class="btn" id="fieldGoNas">Zu NAS</button><button class="btn" id="fieldGoOrder" hidden>Zum Auftragsgebiet</button><button class="btn" id="fieldPoints">Zu Messpunkten</button><button class="btn" id="fieldBox">Plotbox</button><button class="btn" id="fieldPrint">Drucken</button>
+      <button class="btn" id="fieldDemo" type="button">Beispiel starten</button></div>
+  </details>
+  <span id="fieldDemoBadge" hidden>Beispiel · künstliche Daten</span>
 </div>
 <div id="fieldEditActions" role="group" aria-label="Ausgewähltes Objekt" hidden>
-  <button class="btn" id="fieldRotate90">↻ 90° drehen</button>
+  <strong id="fieldEditTitle"></strong>
+  <button class="btn" id="fieldMove" type="button" aria-pressed="false">Verschieben</button>
+  <button class="btn" id="fieldRotate90" type="button" title="Für freie Drehung den Griff am Objekt ziehen">↻ 90° drehen</button>
+  <button class="btn" id="fieldDim" type="button">Bemaßen</button>
   <span id="rissMeasureOptions" hidden><button class="btn" id="rissFlip" type="button">Maßseite wechseln</button>
-  <input type="color" id="rissMeasureColor" aria-label="Farbe des ausgewählten Maßtexts"></span>
+  <label>Farbe <input type="color" id="rissMeasureColor" aria-label="Farbe des ausgewählten Maßtexts"></label></span>
   <button class="btn" id="fieldEditDone" type="button">Fertig</button>
 </div>
+<button class="btn dock-action" id="rissMenuOpen"><span class="dock-icon" aria-hidden="true">⬡</span> Riss</button>
 <div id="rissBar" hidden>
   <strong id="rissCount"></strong><p id="rissHint" role="status" aria-live="polite"></p>
   <div class="row"><button id="rissPop" class="btn" type="button">Letzten Punkt lösen</button>
@@ -887,13 +1005,13 @@ function drawMapLayer(c,forExport){
   c.save(); c.globalAlpha=MAP.opacity;
   c.translate(MAP.page.x,MAP.page.y); c.scale(m,-m);
   const LW=mm=>mm/m;           // Blatt-mm -> Karten-Meter
-  const L=MAP.layers;
+  const L=MAP.layers,dark=!forExport&&F.mode&&fieldUi.dark;
   c.lineJoin='round'; c.lineCap='round';
-  if(L.nutzung){ c.lineWidth=LW(0.12); c.strokeStyle='#9aa7ad'; c.fillStyle='rgba(150,175,150,0.14)';
+  if(L.nutzung){ c.lineWidth=LW(0.12); c.strokeStyle=dark?'#809e94':'#9aa7ad'; c.fillStyle=dark?'#28413d':'rgba(150,175,150,0.14)';
     for(const f of MAP.byLayer.nutzung){ if(f.kind==='poly'){ c.fill(f.path); c.stroke(f.path);} else c.stroke(f.path); } }
-  if(L.gebaeude){ c.fillStyle='rgba(120,120,125,0.45)'; c.strokeStyle='#3a3a3e'; c.lineWidth=LW(0.25);
+  if(L.gebaeude){ c.fillStyle=dark?'#53605e':'rgba(120,120,125,0.45)'; c.strokeStyle=dark?'#b4c5c0':'#3a3a3e'; c.lineWidth=LW(0.25);
     for(const f of MAP.byLayer.gebaeude){ if(f.kind==='poly') c.fill(f.path); c.stroke(f.path); } }
-  if(L.flurstueck){ c.strokeStyle='#26303a'; c.lineWidth=LW(0.18);
+  if(L.flurstueck){ c.strokeStyle=dark?'#bed5cf':'#26303a'; c.lineWidth=LW(0.18);
     for(const f of MAP.byLayer.flurstueck) c.stroke(f.path); }
   if(L.punkte){ c.fillStyle='#b02020'; const r=LW(0.4);
     for(const f of MAP.byLayer.punkte){ for(const p of f.pts||[]){ c.beginPath(); c.arc(p[0],p[1],r,0,6.2832); c.fill(); } } }
@@ -912,6 +1030,7 @@ function drawMapLabels(c,opt){
   if(!opt.labels) return;
   const screen = opt.mode==='screen';
   const kPxPerMm = opt.pxPerMm??K();
+  const dark=screen&&F.mode&&fieldUi.dark;
   const m=mmPerMeter();
   const baseFL = clamp(MAP.labelMm,1,6), basePO = clamp(MAP.labelMm*0.8,1,6);
   const minMm = screen? 7/kPxPerMm : 0;                  // Mindestlesbarkeit nur am Bildschirm
@@ -942,8 +1061,8 @@ function drawMapLabels(c,opt){
     const key=Math.round(w.x/cellMM)+'/'+Math.round(w.y/cellMM);
     if(occ.has(key)){ c.restore(); suppressed++; continue; }
     occ.add(key);
-    c.lineWidth=0.35*10*2; c.strokeStyle='#ffffff'; c.strokeText(L.txt,0,0);   // weißer Halo
-    c.fillStyle=f.layer==='text'?'#333':'#10161c'; c.fillText(L.txt,0,0);
+    c.lineWidth=0.35*10*2; c.strokeStyle=dark?'#1f3330':'#ffffff'; c.strokeText(L.txt,0,0);   // weißer Halo
+    c.fillStyle=dark?'#f0f9f4':f.layer==='text'?'#333':'#10161c'; c.fillText(L.txt,0,0);
     c.restore(); drawn++;
   }
   c.restore();
@@ -999,9 +1118,16 @@ function drawOverlays(){
   // Auswahl
   const sel=selObjects();
   if(sel.length){
-    ctx.save(); ctx.strokeStyle='#1e6fd9'; ctx.lineWidth=1; ctx.setLineDash([4,3]);
+    ctx.save(); ctx.strokeStyle=fieldSelectionColor(); ctx.lineWidth=1.5; ctx.setLineDash([4,3]);
     for(const o of sel){
-      if(o.type==='text'){
+      if(F.mode&&o.type==='line'){
+        const axis=rissWallAxis(fieldLineResolved(o));
+        if(!axis)continue;
+        const a=w2s(axis.start.x,axis.start.y),end=rissMove(axis.start,axis.unit,axis.length);
+        const b=w2s(end.x,end.y);
+        ctx.save();ctx.setLineDash([]);ctx.lineWidth=2.8;
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore();
+      }else if(o.type==='text'){
         ctx.beginPath();
         textCorners(o).forEach((q,i)=>{const p=w2s(q.x,q.y);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);});
         ctx.closePath();ctx.stroke();
@@ -1060,12 +1186,12 @@ function drawHandles(o){
   for(const h of H){ const p=w2s(h.x,h.y);
     ctx.beginPath();
     if(h.kind==='rot'){
-      ctx.fillStyle='#1e6fd9';ctx.arc(p.x,p.y,F.mode?14:11,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=fieldSelectionColor();ctx.arc(p.x,p.y,F.mode?14:11,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
       ctx.fillStyle='#fff';ctx.font='15px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText('↻',p.x,p.y);
     }
-    else { ctx.fillStyle=h.kind==='size'?'#8a2be2':'#fff'; ctx.strokeStyle='#1e6fd9'; ctx.lineWidth=2;
+    else { ctx.fillStyle=h.kind==='size'?'#8a2be2':'#fff'; ctx.strokeStyle=fieldSelectionColor(); ctx.lineWidth=2;
       ctx.rect(p.x-5,p.y-5,10,10); ctx.fill(); ctx.stroke(); } }
   ctx.restore();
 }
@@ -1350,6 +1476,9 @@ function startTool(w,e){
   if(T==='info'){ if(!F.mode||!fieldInspect(w))showInfoAt(w); return; }
   if(T==='select'){
     const sel=selObjects();
+    if(F.mode&&fieldUi.move&&sel.length===1){
+      S.drag={mode:'move',start:w,orig:sel.map(o=>structuredClone(o))};return;
+    }
     if(sel.length===1){
       const h=handlesFor(sel[0]).map(handle=>({...handle,distance:Math.hypot(handle.x-w.x,handle.y-w.y)}))
         .sort((a,b)=>a.distance-b.distance).find(handle=>handle.distance<=(F.mode?
@@ -1475,6 +1604,7 @@ function endTool(w,e){
     if(F.mode&&changed.some(source=>source.survey))
       toast('Geänderte Linie ist jetzt freie Geometrie.','info');
     const erased=S.drag.changed;
+    if(F.mode&&changed.length)fieldUi.move=false;
     S.drag=null;
     if(changed.length||m==='erase'&&erased||m==='mapmove')pushHist();
     S.liveLabel=null; return;
@@ -2561,10 +2691,12 @@ function setTool(t){
   if(t!=='rw'){ S.chain=null; S.house=null; }
   if(!rissActive()){RISS.ids=[];RISS.note='';}
   rissSync();
-  if(F.mode&&t==='select'){
-    const group=$('toolbar').querySelector('[data-tool=select]')?.closest('details');
-    if(group)group.open=true;
+  fieldUi.move=false;
+  for(const group of $('toolbar').querySelectorAll('details')){
+    group.classList.toggle('contains-tool',!!group.querySelector('.tool.on'));
+    if(F.mode)group.open=false;
   }
+  $('rissMenuOpen').setAttribute?.('aria-pressed',String(rissActive()));
   requestRender();
 }
 function addSymbol(kind){
@@ -4442,13 +4574,13 @@ function fieldMonitorWms(){
 function fieldPaint(){
   fieldMonitorWms();
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  ctx.clearRect(0,0,CW,CH);ctx.fillStyle='#f6faf8';ctx.fillRect(0,0,CW,CH);
+  ctx.clearRect(0,0,CW,CH);ctx.fillStyle=fieldTheme('#edf2eb','#111d1d');ctx.fillRect(0,0,CW,CH);
   ctx.save();
   const k=K();
   ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);
   if(F.layers.online&&F.onlineImage){
     const {image,box}=F.onlineImage;
-    ctx.drawImage(image,box.x,box.y,box.w,box.h);
+    ctx.save();ctx.globalAlpha=fieldTheme(1,.70);ctx.drawImage(image,box.x,box.y,box.w,box.h);ctx.restore();
   }
   if(F.layers.nas&&fieldNasCode()){
     drawMapLayer(ctx,false);
@@ -4457,16 +4589,17 @@ function fieldPaint(){
   orderDraw(ctx,k);
   gnDraw(ctx,fieldLayer(),true);
   if(F.layers.drawing){
-    for(const o of S.objects)drawObj(ctx,fieldLineResolved(o),{mode:'screen'});
+    for(const o of S.objects){
+      const visible=fieldLineResolved(o);
+      const red=fieldUi.dark&&visible.color?.toLowerCase()==='#c52222';
+      drawObj(ctx,red?{...visible,color:'#ff736c'}:visible,{mode:'screen'});
+    }
     if(S.draft)drawObj(ctx,S.draft,{mode:'screen'});
   }
   ctx.restore();
   ctx.setTransform(DPR,0,0,DPR,0,0);fieldOverlay();
   const current=S.tool==='select'&&F.layers.drawing?rissSelected():null;
-  $('fieldEditActions').hidden=!current;
-  $('fieldRotate90').hidden=!current||!handlesFor(current).some(handle=>handle.kind==='rot');
-  $('rissMeasureOptions').hidden=!current?.rissMeasure;
-  if(current?.rissMeasure&&document.activeElement!==$('rissMeasureColor'))$('rissMeasureColor').value=current.color;
+  fieldUpdateSelection(current);
   if(F.layers.drawing)drawOverlays();
   rissDraw();
 }
@@ -4627,6 +4760,7 @@ function fieldOpenProject(raw,legacyLoad){
   if(F.mode&&saved?.view?.center&&Number.isFinite(saved.view.zoom))fieldCenter(saved.view.center,saved.view.zoom);
   else if(F.mode)fieldStart();
   else fitView();
+  $('fieldDemoBadge').hidden=!MD.points.some(p=>p.source==='Beispiel · künstliche Messpunkte');
 }
 function fieldSyncLayers(){
   for(const key of Object.keys(F.layers))$('fieldLayer_'+key).checked=!!F.layers[key];
@@ -4713,16 +4847,16 @@ function fieldInit(){
 function fieldGroupTools(){
   const toolbar=$('toolbar'),buttons=Array.from(toolbar.querySelectorAll('button'));
   const groups=[
-    ['Auswahl',['select','lasso','eraser']],
-    ['Stift',['pen','marker']],
-    ['Geometrie',['line','rect','rw']],
-    ['Text',['text']],
-    ['Ansicht',['hand','map','info']]
+    ['Ansicht','⌖',['hand','map','info']],
+    ['Auswahl','◇',['select','lasso','eraser']],
+    ['Stift','✎',['pen','marker']],
+    ['Geometrie','□',['line','rect','rw']],
+    ['Text','T',['text']]
   ];
   const entries=[];
-  for(const [label,keys] of groups){
+  for(const [label,icon,keys] of groups){
     const details=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
-    summary.textContent=label;details.append(summary,body);
+    summary.innerHTML='<span class="dock-icon" aria-hidden="true">'+icon+'</span>'+label;details.append(summary,body);
     for(const key of keys){
       const button=buttons.find(item=>item.dataset.tool===key);
       if(button)body.append(button);
@@ -4733,9 +4867,9 @@ function fieldGroupTools(){
     entries.push(details);
   }
   const extras=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('div');
-  summary.textContent='Weitere';body.append(...buttons.filter(button=>!button.dataset.tool));
+  summary.innerHTML='<span class="dock-icon" aria-hidden="true">···</span>Mehr';body.append(...buttons.filter(button=>!button.dataset.tool));
   extras.append(summary,body);entries.push(extras);
-  toolbar.replaceChildren(...entries);
+  toolbar.replaceChildren(...entries.slice(0,-1),$('rissMenuOpen'),extras);
 }
 function fieldRefreshLinks(){
   if(!F.mode)return;
@@ -5136,10 +5270,94 @@ function rissInit(){
   };
 }
 
+const fieldUi={dark:false,move:false};
+const fieldTheme=(light,dark)=>fieldUi.dark?dark:light;
+function fieldSetTheme(dark){
+  fieldUi.dark=dark;
+  document.body.classList.toggle('field-dark',dark);
+  $('fieldTheme').textContent=dark?'Hell':'Dunkel';
+  $('fieldTheme').setAttribute?.('aria-pressed',String(dark));
+  try{localStorage.setItem('hwr-workspace-theme',dark?'dark':'light');}catch{}
+  requestRender();
+}
+function fieldSelectionColor(){return F.mode?fieldTheme('#df651e','#ffac64'):'#1e6fd9';}
+function fieldDimSelected(){
+  const wall=rissSelected();
+  if(wall?.type!=='line')return;
+  let label=S.objects.find(o=>o.rissMeasure?.wallId===wall.id);
+  if(!label){
+    const axis=rissWallAxis(fieldLineResolved(wall));
+    if(!axis){toast('Die Linie hat keine messbare Länge.','warn');return;}
+    const base=rissMove(axis.start,axis.unit,axis.length/2);
+    label=rissText(base,rissMove(base,axis.normal,Math.max(4.5,26/K())),axis.length,rissReadable(axis.angle),RISS.color,
+      {kind:'wall',ids:[wall.survey?.[1]??null,wall.survey?.[2]??null],wallId:wall.id,angle:axis.angle});
+    S.objects.push(label);pushHist();
+  }
+  S.sel.clear();S.sel.add(label.id);fieldUi.move=false;status();requestRender();
+}
+function fieldUpdateSelection(current){
+  $('fieldEditActions').hidden=!current;
+  const name=current?.rissMeasure?'Maßtext':({line:'Linie',rect:'Rechteck',path:'Strich',text:'Text'}[current?.type]||'Objekt');
+  const label=current?.rissMeasure?current.text:current?.type==='line'?
+    rissFormat(rissWallAxis(fieldLineResolved(current))?.length||0):'';
+  const heading=name+(label?' · '+label:'');
+  if($('fieldEditTitle').textContent!==heading)$('fieldEditTitle').textContent=heading;
+  $('fieldMove').setAttribute?.('aria-pressed',String(!!current&&fieldUi.move));
+  $('fieldDim').hidden=current?.type!=='line';
+  $('fieldRotate90').hidden=!current||!handlesFor(current).some(handle=>handle.kind==='rot');
+  $('rissMeasureOptions').hidden=!current?.rissMeasure;
+  if(current?.rissMeasure&&document.activeElement!==$('rissMeasureColor'))$('rissMeasureColor').value=current.color;
+}
+function fieldDemo(){
+  if(!F.mode||MAP.loaded||F.order||S.objects.length||MD.points.length){
+    toast('Das Beispiel bitte in einem leeren Außendienst-Projekt öffnen.','warn');return false;
+  }
+  const e=549000,n=5802000;
+  const p=(ring)=>ring.map(([x,y])=>(e+x)+' '+(n+y)).join(' ');
+  const feature=(kind,id,number,ring)=>'<gml:featureMember><adv:'+kind+' gml:id="'+id+'">'+(number?'<adv:zaehler>'+number+'</adv:zaehler>':'')+
+    '<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:LinearRing><gml:posList>'+p(ring)+
+    '</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></adv:'+kind+'></gml:featureMember>';
+  const xml='<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:adv="urn:hwr:demo">'+
+    feature('AX_Flurstueck','demo-a',12,[[-18,14],[18,14],[18,-13],[-18,-13],[-18,14]])+
+    feature('AX_Flurstueck','demo-b',13,[[18,14],[31,14],[31,-13],[18,-13],[18,14]])+
+    feature('AX_Gebaeude','demo-c',null,[[21,6],[28,6],[28,-4],[21,-4],[21,6]])+'</gml:FeatureCollection>';
+  if(!loadNASText(xml,'Beispielkarte · künstliche Daten'))return false;
+  F.layers.online=false;F.onlineImage=null;clearTimeout(F.timer);++F.token;
+  F.layers.points=true;F.layers.names=true;F.layers.codes=false;
+  MD.points=[[-6,4],[6,4],[6,-4],[-6,-4]].map(([x,y],i)=>({
+    id:'hwr-demo-'+i,e:e+x,n:n+y,crs:25832,z:null,name:String(i+1),code:'',source:'Beispiel · künstliche Messpunkte'
+  }));
+  $('fieldDemoBadge').hidden=false;
+  fieldSyncLayers();mdList();pushHist();
+  rissStart('riss-ring');
+  const area=fieldBounds(MD.points.map(fieldPoint));
+  fieldFit({x:area.x-18,y:area.y-22,w:area.w+36,h:area.h+44});
+  if(S.view.zoom>2.25)fieldCenter({x:area.x+area.w/2,y:area.y+area.h/2},2.25);
+  return true;
+}
+function fieldWorkspaceInit(){
+  try{fieldSetTheme(localStorage.getItem('hwr-workspace-theme')==='dark');}catch{fieldSetTheme(false);}
+  $('fieldTheme').onclick=()=>fieldSetTheme(!fieldUi.dark);
+  $('fieldMove').onclick=()=>{
+    if(!rissSelected())return;
+    fieldUi.move=!fieldUi.move;
+    if(fieldUi.move)toast('Ziehe auf der Karte, um das ausgewählte Objekt zu verschieben.','info');
+    requestRender();
+  };
+  $('fieldDim').onclick=fieldDimSelected;
+  $('fieldDemo').onclick=fieldDemo;
+  for(const id of ['fieldImportMenu','fieldProjectMenu','fieldMapMenu']){
+    const menu=$(id);
+    menu.addEventListener('click',event=>{if(event.target.closest('button'))menu.open=false;});
+  }
+  if(new URLSearchParams(location.search||'').get('demo')==='1')fieldDemo();
+}
+
 init();
-fieldInit();
 fieldGroupTools();
+fieldInit();
 rissInit();
+fieldWorkspaceInit();
 window.addEventListener('beforeunload',()=>{ /* keine Listener-Leaks: Seite wird entladen */ });
 </script>
 </body>

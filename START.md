@@ -1,5 +1,15 @@
 # HWR Außendienst
 
+
+## Kartenoberfläche ausprobieren
+
+- Öffne **Karte → Beispiel starten** in einem leeren Außendienst-Projekt. Tippe die vier Eckpunkte in der Reihenfolge **1 → 2 → 3 → 4** an und wähle **Übernehmen**.
+- Tippe eine Linie oder ein Maß an. **Verschieben** aktiviert das Ziehen des ausgewählten Objekts. Der Drehgriff am Objekt erlaubt eine freie Drehung. **Bemaßen** legt ein Maß an oder wählt das bestehende Maß aus. Maßtexte lassen sich auf die andere Seite setzen und umfärben.
+- **Dunkel** und **Hell** wechseln die Darstellung für dieses Gerät. Die in der Zeichnung gespeicherten Farben bleiben für den Export erhalten.
+- **Import** bündelt NAS und Messdaten. **Karte** enthält Sprungziele, Plotbox und Druck. Die Zeichengruppen liegen unten. **Optionen** enthält weiterhin den Handballenschutz. 
+
+Geprüft im ChatGPT-Browser mit breitem und schmalem Fenster. Die Prüfung umfasst den Beispielumring, die Kontextleiste, die Maßbearbeitung sowie den Darstellungswechsel. Ein Test auf einem iPad mit Apple Pencil steht aus. Die Daten im Beispiel sind künstlich.
+
 ## Start
 
 1. ZIP vollständig entpacken. Den Ordner mit `index.html`, `sw.js` und `vendor` zusammenlassen.
