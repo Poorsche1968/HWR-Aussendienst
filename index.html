@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>HWR Außendienst</title>
 <style>
 /* ============================================================
@@ -159,12 +159,12 @@ legend{font-weight:700;font-size:12px;padding:0 4px}
 .field-print-grid input{width:90px}
 .field-print-grid input,.field-print-grid select{min-height:36px;border:1px solid #ccd9da;border-radius:6px;font-size:16px}
 #fieldPrintChoices{display:flex;gap:0 12px;flex-wrap:wrap}
-#fpCanvas{display:block;width:100%;height:auto;max-height:45dvh;object-fit:contain;touch-action:none;cursor:grab;background:#e7efef}
+#fpCanvas{display:block;width:min(100%,69dvh);height:auto;margin-inline:auto;touch-action:none;cursor:grab;background:#e7efef}
 #fieldPenLabel{display:flex;align-items:center;gap:4px}
 body:not(.field-legacy) #side:not(.open){display:none}
 body:not(.field-legacy) #btnLayout,body:not(.field-legacy) #mdOpenLayout,body:not(.field-legacy) #gnss,
 body:not(.field-legacy) #mapScale,body:not(.field-legacy) #mapScaleSlider,body:not(.field-legacy) #scPresets,
-body:not(.field-legacy) #scMinus,body:not(.field-legacy) #scPlus,body:not(.field-legacy) #searchBox+label,
+body:not(.field-legacy) #scMinus,body:not(.field-legacy) #scPlus,body:not(.field-legacy) #fieldZoomHit,
 body:not(.field-legacy) #btnPdf,body:not(.field-legacy) #btnPng,body:not(.field-legacy) #toolbar [data-tool=map]{display:none}
 .field-legacy #fieldHud,.field-legacy #fieldStatus,.field-legacy #fieldPenLabel{display:none}
 @media(max-width:720px){
@@ -322,6 +322,50 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
 .field-legacy #fieldBasemapCredits{display:none}
 .field-riss-focus #fieldOnlineStatus,.field-riss-focus #fieldBasemapCredits{display:none}
 .field-riss-focus #fieldRissView{background:var(--active-soft);color:var(--active);border-color:var(--active)}
+
+#fieldMobileMenu,#fieldSideClose{display:none}
+body:not(.field-legacy) #app{height:100dvh}
+body:not(.field-legacy) #fieldMobileMenu:not([hidden]){display:block}
+#fieldMobileActions{width:min(304px,calc(100vw - 32px));max-height:calc(100dvh - 100px);overflow:auto;padding:8px;overscroll-behavior:contain}
+body:not(.field-legacy) #app>header #fieldMobileActions #searchBox{display:block;width:100%;min-width:0}
+#fieldMobileActions #searchInp{width:100%;min-width:0;font-size:16px}
+#fieldMobileActions #searchRes{position:static;width:100%;max-height:30dvh}
+#fieldMobileActions #fieldPenLabel{display:flex;min-height:44px;font-size:14px}
+#fieldMobileActions #fieldPenLabel input{width:22px;height:22px}
+#fieldMobileActions .workspace-menu>div{position:static;min-width:0;box-shadow:none;margin-block:4px}
+#fieldMobileActions .btn,#fieldMobileMenu summary{min-height:44px}
+body:not(.field-legacy) #side.open #fieldSideClose{display:block;margin:0 0 8px auto}
+#side{overscroll-behavior:contain}
+body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
+@media (any-pointer:coarse){
+  body:not(.field-legacy) :is(#fieldHud .btn,#toolbar .tool,#fieldEditActions .btn,#rissBar .btn,#side .btn,.field-dialog .btn){min-height:44px}
+  body:not(.field-legacy) :is(.field-dialog,#mdDialog,#side) :is(input:not([type=checkbox],[type=range],[type=color]),select,textarea){
+    font-size:16px;min-height:44px
+  }
+  body:not(.field-legacy) #rissMenu input[type=color]{min-height:44px}
+}
+@media (max-width:535px){
+  body:not(.field-legacy) #app>header{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:4px;padding:4px 6px}
+  body:not(.field-legacy) #app>header h1{gap:4px;line-height:1.15;white-space:normal;margin:0}
+  body:not(.field-legacy) #app>header .hwr-mark{width:23px;height:26px;flex:none}
+  body:not(.field-legacy) #app>header>.btn,body:not(.field-legacy) #app>header>details>summary{min-height:44px}
+  body:not(.field-legacy) #fieldHeaderSpacer{display:none}
+  body:not(.field-legacy) #fieldMobileMenu{grid-column:4;grid-row:1;z-index:2}
+  body:not(.field-legacy) #fieldImportMenu{grid-column:span 2}
+  body:not(.field-legacy) #fieldHud{top:6px;left:6px;max-width:calc(100% - 12px)}
+  body:not(.field-legacy) #toolbar{bottom:6px;width:calc(100% - 12px);max-width:360px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+  body:not(.field-legacy) #toolbar :is(summary,.dock-action){min-height:44px;padding-inline:0;text-align:center}
+  body:not(.field-legacy) footer{gap:4px 9px;padding:3px 6px;font-size:11px}
+  body:not(.field-legacy) #side.open{inset:0 0 calc(var(--dock-height) + 4px);width:100%}
+  body:not(.field-legacy) #fieldBasemapCredits{top:58px;right:6px;max-width:calc(100% - 12px)}
+  body:not(.field-legacy) #fieldEditActions{max-height:35dvh;overflow:auto;overscroll-behavior:contain}
+  body:not(.field-legacy) .field-dialog{width:calc(100vw - 16px);padding:10px}
+  body:not(.field-legacy) #mdDialog .md-body{padding:10px;gap:12px}
+  #mdDialog .md-head,.field-dialog-head{position:sticky;top:0;z-index:1;background:var(--surface,#fff)}
+  #mdDialog .md-table{overflow-x:auto}
+  #mdDialog .md-table table{min-width:max-content}
+}
+@media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
 </head>
 <body>
@@ -332,10 +376,11 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
       <input id="searchInp" type="text" placeholder="Flurstück suchen (Strg+F)" autocomplete="off">
       <div id="searchRes"></div>
     </div>
-    <label class="row" style="margin:0"><input type="checkbox" id="zoomHit" checked> Zoom auf Treffer</label>
+    <label id="fieldZoomHit" class="row" style="margin:0"><input type="checkbox" id="zoomHit" checked> Zoom auf Treffer</label>
     <button class="btn" id="btnUndo" title="Rückgängig (Strg+Z)">↶</button>
     <button class="btn" id="btnRedo" title="Wiederholen (Strg+Umschalt+Z)">↷</button>
-    <span style="flex:1"></span>
+    <span id="fieldHeaderSpacer" style="flex:1"></span>
+    <details class="workspace-menu" id="fieldMobileMenu" hidden><summary class="btn">Menü</summary><div id="fieldMobileActions"></div></details>
     <button class="btn" id="btnLayout">Layoutbox</button>
     <label id="fieldPenLabel"><input type="checkbox" id="fieldFingerDrawing"> Mit Finger zeichnen</label>
     
@@ -346,7 +391,7 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
     <button class="btn workspace-top" id="fieldLocate">Standort</button>
     <details class="workspace-menu" id="fieldProjectMenu"><summary class="btn">Projekt</summary><div><button class="btn" id="btnSave">Projekt sichern</button><button class="btn" id="btnLoad">Projekt laden</button></div></details>
     <button class="btn workspace-top" id="fieldTheme" type="button" aria-pressed="false" title="Darstellung wechseln">Dunkel</button>
-    <button class="btn" id="btnPanel">Optionen</button>
+    <button class="btn" id="btnPanel" aria-controls="side" aria-expanded="false">Optionen</button>
   </header>
   <main>
     <div id="toolbar"></div>
@@ -392,7 +437,7 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
         <button class="btn" id="progCancel">Abbrechen</button>
       </div></div>
     </div>
-    <div id="side"><fieldset id="fieldLocationSettings"><legend>Standort</legend><button class="btn" id="fieldLocationOptions" type="button">Standort-Einstellungen öffnen</button><p class="hint" id="fieldLocationSettingsStatus">Standort noch nicht abgefragt.</p></fieldset>
+    <div id="side"><button class="btn" id="fieldSideClose" type="button">Optionen schließen</button><fieldset id="fieldLocationSettings"><legend>Standort</legend><button class="btn" id="fieldLocationOptions" type="button">Standort-Einstellungen öffnen</button><p class="hint" id="fieldLocationSettingsStatus">Standort noch nicht abgefragt.</p></fieldset>
       <fieldset id="gnss" class="gnss"><legend>GNSS / Reach RS4</legend>
         <details class="gnss-main"><summary>Messung und Punktliste öffnen</summary>
         <label>Positionsquelle
@@ -2905,7 +2950,12 @@ function loadProject(txt){
     pushHist(); status(); requestRender();
   }catch(e){ toast('Projektdatei ungültig: '+e.message,'err',5000); }
 }
-$('btnPanel').onclick=()=>$('side').classList.toggle('open');
+function showOptions(open){
+  $('side').classList.toggle('open',open);
+  $('btnPanel').setAttribute?.('aria-expanded',String(open));
+}
+$('btnPanel').onclick=()=>showOptions(!$('side').classList.contains('open'));
+$('fieldSideClose').onclick=()=>showOptions(false);
 $('btnUndo').onclick=undo; $('btnRedo').onclick=redo;
 
 /* Drag & Drop */
@@ -5014,8 +5064,10 @@ function fieldSave(){
   toast('Neue Projektkopie gespeichert.','ok');
 }
 function fieldValidRect(b){return b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.w>0&&b.h>0;}
+let fieldSyncCompactMenus;
 function fieldMode(value){
   F.mode=value;document.body.classList.toggle('field-legacy',!value);
+  fieldSyncCompactMenus?.();
   if(!value){fieldStopFollow();++fieldGeo.requestId;fieldGeo.requesting=false;}
 }
 function fieldOpenProject(raw,legacyLoad){
@@ -5124,8 +5176,11 @@ function fieldInit(){
     drag.x=event.clientX;drag.y=event.clientY;fieldPrintRefresh();
   });
   for(const type of ['pointerup','pointercancel'])canvas.addEventListener(type,()=>{drag=null;});
-  $('fieldFingerDrawing').onchange=e=>{$('penOnly').checked=!e.target.checked;};
-  $('penOnly').onchange=e=>{$('fieldFingerDrawing').checked=!e.target.checked;};
+  $('fieldFingerDrawing').onchange=e=>fieldSetFingerDrawing(e.target.checked,true);
+  $('penOnly').onchange=e=>{
+    if(F.mode)fieldSetFingerDrawing(!e.target.checked,true);
+    else S.penOnly=e.target.checked;
+  };
   $('btnSave').onclick=fieldSave;
   const legacyLoad=loadProject;
   loadProject=raw=>fieldOpenProject(raw,legacyLoad);
@@ -5153,6 +5208,9 @@ function fieldGroupTools(){
       const button=buttons.find(item=>item.dataset.tool===key);
       if(button)body.append(button);
     }
+    body.addEventListener('click',event=>{
+      if(event.target.closest('button'))details.open=false;
+    });
     details.addEventListener('toggle',()=>{
       if(details.open)for(const other of entries)if(other!==details)other.open=false;
     });
@@ -5761,7 +5819,49 @@ function fieldDemo(){
   if(S.view.zoom>2.25)fieldCenter({x:area.x+area.w/2,y:area.y+area.h/2},2.25);
   return true;
 }
+function fieldSetFingerDrawing(value,save=false){
+  $('fieldFingerDrawing').checked=value;
+  $('penOnly').checked=!value;
+  if(save)try{localStorage.setItem('hwr-finger-drawing',value?'finger':'pen');}catch{}
+}
+function fieldInputInit(){
+  const appleTablet=/iPad/.test(navigator.userAgent)||
+    navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+  const phone=!appleTablet&&/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent);
+  let preference;
+  try{preference=localStorage.getItem('hwr-finger-drawing');}catch{}
+  fieldSetFingerDrawing(preference==='finger'||(preference!=='pen'&&phone));
+}
+function fieldCompactMenus(){
+  if(!window.matchMedia)return;
+  const compact=window.matchMedia('(max-width:850px)'),phone=window.matchMedia('(max-width:535px)');
+  const menu=$('fieldMobileMenu'),actions=$('fieldMobileActions');
+  const controls=['searchBox','fieldPenLabel','fieldProjectMenu','fieldTheme','btnPanel'].map(id=>{
+    const node=$(id),home=document.createComment(id);
+    node.before(home);
+    return {node,home,phoneOnly:id==='fieldProjectMenu'||id==='btnPanel'};
+  });
+  const sync=()=>{
+    menu.open=false;
+    menu.hidden=!F.mode||!compact.matches;
+    for(const {node,home,phoneOnly} of controls){
+      if(!menu.hidden&&(!phoneOnly||phone.matches))actions.append(node);
+      else home.after(node);
+    }
+  };
+  compact.addEventListener('change',sync);phone.addEventListener('change',sync);
+  actions.addEventListener('click',event=>{
+    if(event.target.closest('#btnPanel,#fieldTheme,#btnSave,#btnLoad,#searchRes > div'))menu.open=false;
+  });
+  document.addEventListener('pointerdown',event=>{
+    if(menu.open&&!menu.contains(event.target))menu.open=false;
+  });
+  return sync;
+}
 function fieldWorkspaceInit(){
+  fieldInputInit();
+  fieldSyncCompactMenus=fieldCompactMenus();
+  fieldSyncCompactMenus?.();
   try{fieldSetTheme(localStorage.getItem('hwr-workspace-theme')==='dark');}catch{fieldSetTheme(false);}
   $('fieldTheme').onclick=()=>fieldSetTheme(!fieldUi.dark);
   $('fieldMove').onclick=()=>{

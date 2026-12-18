@@ -4,6 +4,12 @@
 
 
 
+## Handy und iPad
+
+- Auf schmalen Handys sind **Import**, **Ebenen** und **Standort** direkt erreichbar. Die Flurstückssuche, Projekte, Darstellung und Optionen findest du im **Menü**. Die Zeichenwerkzeuge stehen unten in antippbaren Gruppen.
+- Auf dem Handy ist **Mit Finger zeichnen** als Vorgabe aktiv. Auf dem iPad ist die Fingereingabe standardmäßig aus, damit der Apple Pencil zum Zeichnen verwendet wird. Du kannst im **Menü** oder bei breitem Fenster oben in der Leiste umschalten. Der Browser merkt sich deine Wahl. Zwei Finger bewegen und zoomen die Karte.
+- Unter **Karte → Drucken** bleibt der Druckmaßstab separat einstellbar. Für den Gerätestandort verwende auf dem Handy und iPad eine HTTPS-Adresse mit Standortfreigabe. Halte beim Bereitstellen der Web-App den Ordner `vendor` mit der HTML-Datei zusammen.
+
 ## Wandmaße am Umring
 
 Bei neuen Umringen liegt das Maß mittig außen an der Wand. Die Schriftunterkante zeigt zur dazugehörigen Linie, sodass eine Beschriftung je nach Wandrichtung auch um 180° gedreht stehen kann. **Maßseite wechseln** spiegelt den Maßtext und dreht ihn um 180°. Wenn du ein Wandmaß manuell gedreht hast, kannst du es über **Textfuß zur Linie** neu ausrichten. Dasselbe geht mit älteren Maßtexten. Die Schriftorientierung wird mit dem Projekt gespeichert und beim PDF- und PNG-Export verwendet.
