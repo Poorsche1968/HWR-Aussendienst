@@ -2,6 +2,18 @@
 
 
 
+
+
+## Wandmaße am Umring
+
+Bei neuen Umringen liegt das Maß mittig außen an der Wand. Die Schriftunterkante zeigt zur dazugehörigen Linie, sodass eine Beschriftung je nach Wandrichtung auch um 180° gedreht stehen kann. **Maßseite wechseln** spiegelt den Maßtext und dreht ihn um 180°. Wenn du ein Wandmaß manuell gedreht hast, kannst du es über **Textfuß zur Linie** neu ausrichten. Dasselbe geht mit älteren Maßtexten. Die Schriftorientierung wird mit dem Projekt gespeichert und beim PDF- und PNG-Export verwendet.
+
+## Rissansicht mit Raster
+
+Tippe neben **Karte** auf **Rissansicht**. Das dunkle Raster, die Konturpunkte und die Maßhilfslinien geben Orientierung beim Bearbeiten. Die roten Maßtexte lassen sich weiterhin bewegen, drehen oder auf die andere Seite setzen. In dieser Ansicht blendet die App die Online-Karte und die Katasterebenen vorübergehend aus. Messpunkte bleiben über **Ebenen** steuerbar. **Zur Karte** kehrt zum gleichen Ausschnitt zurück.
+
+**Karte → Beispiel starten** lädt vier künstliche Eckpunkte. Tippe die Punkte 1 bis 4 an und bestätige den Umring. Den gleichen Ablauf kannst du mit einem eigenen Punktimport verwenden. Die Maßhilfslinien sind eine Anzeigehilfe im Lageplan. Für PDF und PNG verwendest du weiterhin die Druckvorschau mit ihren Ebenen und Ausgabemaßstäben.
+
 ## Hintergrundkarte auswählen
 
 Öffne **Ebenen → Hintergrundkarte** und wähle **Online-Liegenschaftskarte Niedersachsen**, **OpenStreetMap** oder **OpenTopoMap**. **Online-Hintergrund anzeigen** blendet diese Karte aus oder wieder ein. NAS, Messpunkte und Zeichnungen haben weiterhin eigene Schalter. Die Auswahl wird in der Projektdatei gespeichert.
@@ -51,8 +63,16 @@ Die Info-Datei beschreibt das Gebiet der Bestellung. Für Flurstücke und Gebäu
 1. Lade NAS und Messpunkte zum selben Auftrag. Bestätige den Koordinatenbezug und springe mit **Zu Messpunkten** oder **Zu NAS** zum Arbeitsbereich.
 2. Wähle **Riss** und dann **Punkte verbinden**, **Gebäudeumring** oder **Maßkette**. Tippe die Punkte in der gewünschten Reihenfolge an und schließe mit **Übernehmen** ab. Beim Gebäudeumring schließt die App die letzte Wand selbst.
 3. Wandmaße stehen außen am Umring. Eine Maßkette beginnt bei 0,00 m und summiert die Abstände entlang der Achse vom ersten zum letzten Punkt. Das letzte Maß ist doppelt unterstrichen. Alle Maßwerte haben zwei Nachkommastellen und beziehen sich auf die ebenen Projektkoordinaten.
-4. Über **Riss → Maßfarbe** änderst du Rot als Vorgabe. Ein Maß kannst du später auswählen, ziehen, über den Drehgriff drehen und mit **Maßseite wechseln** auf die Gegenseite setzen.
+4. Unter **Riss** stellst du die Farben für neue Wände, Messpunkte sowie neue Maße und Maßketten getrennt ein. In neuen Projekten ist Rot voreingestellt. Tippe eine vorhandene Wand an und wähle **Wandfarbe**, um sie einzeln umzufärben. Ein Maß kannst du später auswählen, ziehen, über den Drehgriff drehen und mit **Maßseite wechseln** auf die Gegenseite setzen.
 5. Lade aus Captivate einen Punktexport als ASC, TXT oder CSV. Für einen DBX-Job wird zunächst ein solcher Export benötigt.
+
+## Linientyp in der Rissansicht
+
+Unter **Riss → Linientyp für neue Wände** stehen **Durchgezogen** (Vorgabe), **Gestrichelt** und **Gepunktet** zur Auswahl. Die Einstellung gilt für neue Wände und Linien, die du mit **Gebäudeumring** oder **Punkte verbinden** erstellst. Wähle eine vorhandene Linie an und stelle sie über **Linientyp** um. Das Projekt und die PDF- und PNG-Ausgabe übernehmen den gewählten Typ.
+
+## Maßdarstellung in der Rissansicht
+
+Öffne **Maße** und schalte **Maßhilfslinien anzeigen** bei Bedarf aus. Die Wandmaßtexte bleiben dabei sichtbar. Gib unter **Textabstand zur Wand (m)** zum Beispiel `0,75` ein und wähle **Auf alle Wandmaße anwenden**. Die Texte behalten ihre gewählte Wandseite und Drehung. Du kannst sie danach einzeln weiter verschieben. Die Einstellung gilt auch für neue Wandmaße und wird im Projekt gespeichert.
 
 ## Koordinaten und Quellen
 

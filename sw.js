@@ -1,7 +1,7 @@
 'use strict';
 // Nur die Programmdateien bleiben im Browsercache. Der LGLN-Dienst wird
 // nie durch diesen Worker abgefangen. Projekte speichert die App als Datei.
-const cacheName='hwr-basemaps-shell-v1';
+const cacheName='hwr-rissansicht-shell-v5';
 const shell=['./index.html','./vendor/proj4.js','./vendor/jspdf.umd.min.js'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)));

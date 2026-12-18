@@ -199,9 +199,9 @@ body:not(.field-legacy) #side:not(.open){display:none}
 #rissBar button,#rissMenu button{min-height:42px}
 #fieldEditActions{position:absolute;z-index:7;right:10px;bottom:40px;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;max-width:calc(100% - 20px);padding:6px;background:#fff;border:1px solid #d5e0e1;border-radius:10px;box-shadow:0 3px 12px #16343f22}
 #fieldEditActions[hidden],.field-legacy #fieldEditActions{display:none}
-#fieldEditActions .btn,#mdShowMap{min-height:44px}
+#fieldEditActions .btn,#rissSelectedDash,#mdShowMap{min-height:44px}
 #rissMeasureOptions{align-items:center;gap:4px;display:inline-flex}
-#rissMeasureOptions input[type=color],#rissColor{min-height:34px;width:42px;padding:2px}
+#rissMeasureOptions input[type=color],#rissMenu input[type=color],#rissSelectedWallColor{min-height:34px;width:42px;padding:2px}
 #rissMeasureOptions[hidden],.field-legacy #rissMenuOpen,.field-legacy #rissBar{display:none!important}
 /* Arbeitsfläche der Außendienst-Ansicht */
 body:not(.field-legacy){
@@ -320,6 +320,8 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
   padding:4px 7px;background:var(--surface,#fff);color:var(--ink,#172724);font-size:11px;text-align:right}
 #fieldBasemapCredits a{color:inherit;text-underline-offset:2px}
 .field-legacy #fieldBasemapCredits{display:none}
+.field-riss-focus #fieldOnlineStatus,.field-riss-focus #fieldBasemapCredits{display:none}
+.field-riss-focus #fieldRissView{background:var(--active-soft);color:var(--active);border-color:var(--active)}
 </style>
 </head>
 <body>
@@ -354,6 +356,8 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
     <div><button class="btn" id="fieldGoNas">Zu NAS</button><button class="btn" id="fieldGoOrder" hidden>Zum Auftragsgebiet</button><button class="btn" id="fieldPoints">Zu Messpunkten</button><button class="btn" id="fieldBox">Plotbox</button><button class="btn" id="fieldPrint">Drucken</button>
       <button class="btn" id="fieldDemo" type="button">Beispiel starten</button></div>
   </details>
+  <button class="btn" id="fieldRissView" type="button" aria-pressed="false">Rissansicht</button>
+  <button class="btn" id="rissMeasureSettings" type="button" hidden>Maße</button>
   <span id="fieldDemoBadge" hidden>Beispiel · künstliche Daten</span>
 </div>
 <div id="fieldEditActions" role="group" aria-label="Ausgewähltes Objekt" hidden>
@@ -362,7 +366,10 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
   <button class="btn" id="fieldRotate90" type="button" title="Für freie Drehung den Griff am Objekt ziehen">↻ 90° drehen</button>
   <button class="btn" id="fieldDim" type="button">Bemaßen</button>
   <span id="rissMeasureOptions" hidden><button class="btn" id="rissFlip" type="button">Maßseite wechseln</button>
+  <button class="btn" id="rissAlignFoot" type="button" hidden>Textfuß zur Linie</button>
   <label>Farbe <input type="color" id="rissMeasureColor" aria-label="Farbe des ausgewählten Maßtexts"></label></span>
+  <label id="rissSelectedWallOptions" hidden>Wandfarbe <input id="rissSelectedWallColor" type="color"></label>
+  <label id="rissSelectedDashOptions" hidden>Linientyp <select id="rissSelectedDash"><option value="solid">Durchgezogen</option><option value="dash">Gestrichelt</option><option value="dot">Gepunktet</option><option value="dashdot" hidden>Strichpunktiert</option></select></label>
   <button class="btn" id="fieldEditDone" type="button">Fertig</button>
 </div>
 <button class="btn dock-action" id="rissMenuOpen"><span class="dock-icon" aria-hidden="true">⬡</span> Riss</button>
@@ -457,7 +464,7 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
         <div class="row"><label>Stärke</label><input type="range" id="stWidth" min="0.2" max="14" step="0.1" value="0.5"><span id="stWidthV">0,50 mm</span></div>
         <div class="row"><label>Deckkraft</label><input type="range" id="stAlpha" min="5" max="100" step="1" value="100"><span id="stAlphaV">100 %</span></div>
         <div class="row"><label>Linienart</label>
-          <select id="stDash"><option value="solid">durchgezogen</option><option value="dash">gestrichelt</option><option value="dashdot">strichpunktiert</option></select></div>
+          <select id="stDash"><option value="solid">durchgezogen</option><option value="dash">gestrichelt</option><option value="dot">gepunktet</option><option value="dashdot">strichpunktiert</option></select></div>
         <div class="row"><label>Freistellung</label><input type="checkbox" id="stCaps">
           <input type="number" id="stCapR" min="1" max="6" step="0.5" value="2" style="width:64px"> mm</div>
         <div class="row"><label>Füllung</label><input type="checkbox" id="stFill"> (Rechteck)</div>
@@ -556,9 +563,24 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
   </div>
 </dialog>
 
+<dialog id="rissMeasureDialog" class="field-dialog" aria-label="Maßdarstellung">
+  <div class="field-dialog-head"><strong>Maßdarstellung</strong>
+    <button class="btn" id="rissMeasureClose" type="button">Schließen</button></div>
+  <label><input id="rissGuides" type="checkbox" checked> Maßhilfslinien anzeigen</label>
+  <div id="rissGapSettings" hidden>
+    <label>Textabstand zur Wand (m)
+      <input id="rissGap" type="text" inputmode="decimal" autocomplete="off" size="8">
+    </label>
+    <button class="btn" id="rissGapApply" type="button">Auf alle Wandmaße anwenden</button>
+  </div>
+  <p id="rissMeasureStatus" role="status"></p>
+</dialog>
 <dialog id="rissMenu" class="field-dialog" aria-label="Riss zeichnen">
  <div class="field-dialog-head"><strong>Riss zeichnen</strong><button class="btn" id="rissMenuClose" type="button">Schließen</button></div>
- <label>Farbe für neue Risslinien und Maße <input id="rissColor" type="color" value="#c52222"></label>
+ <label>Farbe für neue Wände <input id="rissWallColor" type="color" value="#c52222"></label>
+ <label>Linientyp für neue Wände <select id="rissWallDash"><option value="solid">Durchgezogen</option><option value="dash">Gestrichelt</option><option value="dot">Gepunktet</option></select></label>
+ <label>Messpunktfarbe <input id="rissPointColor" type="color" value="#c52222"></label>
+ <label>Farbe für neue Maße und Maßketten <input id="rissColor" type="color" value="#c52222"></label>
  <div class="row"><button class="btn" data-riss-tool="riss-line" type="button">Punkte verbinden</button>
   <button class="btn" data-riss-tool="riss-ring" type="button">Gebäudeumring</button>
   <button class="btn" data-riss-tool="riss-chain" type="button">Maßkette</button></div>
@@ -804,7 +826,7 @@ function frame(ts){
    1) HISTORIE / PERSISTENZ
    ========================================================================== */
 function snapshot(){
-  return JSON.stringify({o:S.objects,page:S.page,gnss:gnProject(),measureData:mdProject(),mp:MAP.loaded?
+  return JSON.stringify({o:S.objects,page:S.page,gnss:gnProject(),measureData:mdProject(),wallMeasures:F.wallMeasures,rissColors:rissColors(),rissWallDash:RISS.wallDash,mp:MAP.loaded?
     {key:MAP.gnKey,page:{...MAP.page},scale:MAP.scale,confirmed:MAP.gnConfirmed}:null});
 }
 function pushHist(){
@@ -815,6 +837,8 @@ function pushHist(){
 }
 function applyState(str){
   const d=JSON.parse(str); S.objects=d.o||[]; S.sel.clear();
+  F.wallMeasures=rissReadWallSettings(d.wallMeasures);rissSyncWallSettings();
+  rissRestoreColors(d.rissColors);rissSetWallDash(d.rissWallDash);
   if(d.page){
     S.page=d.page;
     $('pgFormat').value=S.page.format;$('pgOrient').value=S.page.orient;
@@ -927,6 +951,7 @@ function selObjects(){ return S.objects.filter(o=>S.sel.has(o.id)); }
    die Transformation (Bildschirm: DPR*K, Export: dpi/25.4).
    ========================================================================== */
 function dashArray(kind,w){ if(kind==='dash') return [Math.max(1.6,w*4),Math.max(1.2,w*3)];
+  if(kind==='dot') return [w*.05,w*2.7];
   if(kind==='dashdot') return [Math.max(3,w*6),Math.max(1.2,w*3),Math.max(.15,w*.4),Math.max(1.2,w*3)]; return []; }
 
 function drawCaps(c,pts,o){
@@ -2172,6 +2197,7 @@ function loadNASText(text,fileName,axis=null){
     if(F.mode){
       $('swapEN').checked=res.swap;
       F.layers.nas=true;$('fieldLayer_nas').checked=true;
+      if(F.rissView)fieldSetRissView(false);
       fieldAlignNas();fieldFitNas();fieldNasNotice();
     }
     $('mapInfo').textContent=`${fileName}: ${res.feats.length} Objekte (FL ${c.flurstueck}, GEB ${c.gebaeude}, NUT ${c.nutzung}, PKT ${c.punkte}, TXT ${c.text}) · ${MAP.index.n.toLocaleString('de-DE')} Stützpunkte · ${nf(res.dt/1000,2)} s`;
@@ -2548,16 +2574,20 @@ function pdfDrawObj(doc,o){
       doc.line(p.x,p.y,q.x,q.y);
     }
   } else if(o.type==='line'){
+    if(o.dash==='dot')doc.saveGraphicsState().setLineCap('round');
     doc.setLineWidth(Math.max(0.05,o.width||.5)); pdfDash(doc,o.dash,o.width||.5);
     const p=R({x:o.x1,y:o.y1}),q=R({x:o.x2,y:o.y2}); doc.line(p.x,p.y,q.x,q.y);
+    if(o.dash==='dot')doc.restoreGraphicsState();
     pdfDash(doc,'solid',1); pdfCaps(doc,[p,q],o);
   } else if(o.type==='rect'){
     const c=rectCorners(o);
+    if(o.dash==='dot')doc.saveGraphicsState().setLineCap('round');
     doc.setLineWidth(Math.max(0.05,o.width||.5)); pdfDash(doc,o.dash,o.width||.5);
     if(o.fill){ pdfSetAlpha(doc,(o.alpha==null?1:o.alpha)*0.28);
       doc.lines([[c[1].x-c[0].x,c[1].y-c[0].y],[c[2].x-c[1].x,c[2].y-c[1].y],[c[3].x-c[2].x,c[3].y-c[2].y]],c[0].x,c[0].y,[1,1],'F',true);
       pdfSetAlpha(doc,o.alpha==null?1:o.alpha); }
     doc.lines([[c[1].x-c[0].x,c[1].y-c[0].y],[c[2].x-c[1].x,c[2].y-c[1].y],[c[3].x-c[2].x,c[3].y-c[2].y]],c[0].x,c[0].y,[1,1],'S',true);
+    if(o.dash==='dot')doc.restoreGraphicsState();
     pdfDash(doc,'solid',1); pdfCaps(doc,c,o);
   } else if(o.type==='text'){
     const m=textMetrics(o), deg=-(a*DEG);
@@ -3600,10 +3630,11 @@ function gnDraw(c,layer,names){
   c.font='2.7px system-ui, sans-serif'; c.textBaseline='middle';
   for(const p of points.values()){
     c.beginPath(); c.arc(p.x,p.y,1.05,0,Math.PI*2);
-    c.fillStyle='#fff'; c.fill(); c.stroke();
+    c.fillStyle=layer.pointColor||'#fff';
+    c.strokeStyle=layer.pointColor?'#fff':'#00696c'; c.fill(); c.stroke();
     if(names&&p.name){
       c.strokeStyle='#fff'; c.lineWidth=.68; c.strokeText(p.name,p.x+1.6,p.y);
-      c.fillStyle='#005658'; c.fillText(p.name,p.x+1.6,p.y);
+      c.fillStyle=layer.pointColor||'#005658'; c.fillText(p.name,p.x+1.6,p.y);
       c.strokeStyle='#00696c'; c.lineWidth=.42;
     }
   }
@@ -3618,6 +3649,7 @@ function gnPdf(doc,layer,names,pg=pageSize()){
     const first=coords[0];
     doc.lines(coords.slice(1).map((p,i)=>[p.x-coords[i].x,p.y-coords[i].y]),first.x,first.y);
   }
+  if(layer.pointColor){doc.setDrawColor('#ffffff');doc.setFillColor(layer.pointColor);}
   for(const p of layer.points.values()){
     if(p.x< -1.5||p.x>pg.w+1.5||p.y< -1.5||p.y>pg.h+1.5) continue;
     doc.circle(p.x,p.y,1.05,'FD');
@@ -3626,7 +3658,7 @@ function gnPdf(doc,layer,names,pg=pageSize()){
     const cn=document.createElement('canvas'), c=cn.getContext('2d'), scale=10, font='27px system-ui, sans-serif';
     c.font=font; cn.width=Math.ceil(c.measureText(p.name).width)+10; cn.height=40;
     c.font=font; c.textBaseline='middle'; c.lineJoin='round'; c.lineWidth=6;
-    c.strokeStyle='#fff'; c.fillStyle='#005658';
+    c.strokeStyle='#fff'; c.fillStyle=layer.pointColor||'#005658';
     c.strokeText(p.name,5,20); c.fillText(p.name,5,20);
     doc.addImage(cn.toDataURL('image/png'),'PNG',p.x+1.1,p.y-2,cn.width/scale,cn.height/scale);
   }
@@ -4209,7 +4241,7 @@ const FIELD_ORIGIN={e:500000,n:5800000};
 const FIELD_UNITS=2; // HWR-Zeicheneinheiten je UTM-Meter, Basisskala 1:500
 const FIELD_UTM='+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs';
 const FIELD_WMS='https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wms';
-const F={mode:true,basemap:'alkis',basemapTiles:[],box:null,drag:null,draft:null,nas:null,order:null,layers:{online:true,nas:true,points:true,names:true,codes:true,drawing:true},
+const F={mode:true,rissView:false,wallMeasures:{guides:true,gapMeters:2.25},basemap:'alkis',basemapTiles:[],box:null,drag:null,draft:null,nas:null,order:null,layers:{online:true,nas:true,points:true,names:true,codes:true,drawing:true},
   print:{format:'A4',orient:'landscape',scale:500,center:null,online:false,nas:true,points:true,names:true,codes:true,drawing:true},
   location:null,watch:null,onlineImage:null,timer:null,token:0,requestKey:'',fieldStateBackup:null};
 function fieldWorld(e,n){return {x:(e-FIELD_ORIGIN.e)*FIELD_UNITS,y:(FIELD_ORIGIN.n-n)*FIELD_UNITS};}
@@ -4421,6 +4453,7 @@ function fieldGoNas(){
     if(!$('fieldLayersDialog').open)$('fieldLayers').click();
     return;
   }
+  if(F.rissView)fieldSetRissView(false);
   F.layers.nas=true;$('fieldLayer_nas').checked=true;fieldNasNotice();
   if($('fieldLayersDialog').open)$('fieldLayersDialog').close();
   fieldFitNas();
@@ -4450,7 +4483,7 @@ function fieldNasApply(){
 }
 function fieldStart(){fieldCenter(fieldWorld(549000,5802000),.14);}
 function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.codes){
-  const result={points:new Map(),lines:[]};
+  const result={points:new Map(),lines:[],pointColor:RISS.pointColor};
   if(!points)return result;
   for(const p of MD.points){
     const w=fieldPoint(p);
@@ -4524,7 +4557,7 @@ function fieldOverlay(){
       ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.stroke();
     }
   }
-  if(F.location){
+  if(F.location&&!F.rissView){
     const p=w2s(F.location.x,F.location.y);
     if(Number.isFinite(F.location.accuracy)){
       ctx.beginPath();ctx.arc(p.x,p.y,F.location.accuracy*FIELD_UNITS*K(),0,Math.PI*2);
@@ -4723,17 +4756,110 @@ function fieldMonitorWms(){
     }
   },180);
 }
+function fieldRissViewSync(){
+  document.body.classList.toggle('field-riss-focus',F.mode&&F.rissView);
+  const control=$('fieldRissView');
+  control.setAttribute?.('aria-pressed',String(F.rissView));
+  control.textContent=F.rissView?'Zur Karte':'Rissansicht';
+  $('rissMeasureSettings').hidden=!F.mode||!F.rissView;
+}
+function fieldSetRissView(value){
+  F.rissView=value===true;fieldRissViewSync();
+  fieldBasemapReset();
+  if(!F.rissView)fieldBasemapNotice();
+  requestRender();
+}
+function rissGridStep(pixelsPerUnit){
+  const wanted=24/(pixelsPerUnit*FIELD_UNITS);
+  const base=10**Math.floor(Math.log10(wanted));
+  return ([1,2,5,10].find(factor=>factor*base>=wanted)||10)*base*FIELD_UNITS;
+}
+function rissDrawGrid(c,k){
+  const step=rissGridStep(k),major=step*5;
+  const min=s2w(0,0),max=s2w(CW,CH);
+  for(const [spacing,color] of [[step,'#263643'],[major,'#344754']]){
+    c.strokeStyle=color;c.lineWidth=1/k;c.beginPath();
+    for(let x=Math.ceil(min.x/spacing)*spacing;x<=max.x;x+=spacing){
+      c.moveTo(x,min.y);c.lineTo(x,max.y);
+    }
+    for(let y=Math.ceil(min.y/spacing)*spacing;y<=max.y;y+=spacing){
+      c.moveTo(min.x,y);c.lineTo(max.x,y);
+    }
+    c.stroke();
+  }
+}
+function rissDimensionGuide(label,edge,k){
+  const axis=rissWallAxis(edge);
+  if(!axis||axis.length<3/k)return null;
+  const {start,unit,normal,length}=axis,end=rissMove(start,unit,length);
+  const anchor=originOf(label),rel=rissVector(start,anchor);
+  const offset=rissDot(rel,normal);
+  if(Math.abs(offset)<5/k)return null;
+  const center=rissDot(rel,unit);
+  const rotation=(label.rot||0)-axis.angle;
+  const {w,h}=textMetrics(label);
+  const space=(Math.abs(Math.cos(rotation))*w+Math.abs(Math.sin(rotation))*h)/2+5/k;
+  const left=clamp(center-space,0,length),right=clamp(center+space,0,length);
+  const a=rissMove(start,normal,offset),b=rissMove(end,normal,offset);
+  return {start,end,a,b,unit,normal,left,right,length};
+}
+function rissDrawGuides(c,k,objects,walls){
+  c.save();
+  c.strokeStyle='#92a8b2';c.lineWidth=.85/k;
+  c.beginPath();
+  const line=(a,b)=>{c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);};
+  for(const label of objects){
+    const wall=walls.get(label.rissMeasure?.wallId);
+    if(!wall)continue;
+    const guide=rissDimensionGuide(label,wall,k);
+    if(!guide)continue;
+    const {start,end,a,b,unit,normal,left,right,length}=guide;
+    line(start,a);line(end,b);
+    if(left>0)line(a,rissMove(a,unit,left));
+    if(right<length)line(rissMove(a,unit,right),b);
+    const tick={x:(unit.x+normal.x)/Math.SQRT2,y:(unit.y+normal.y)/Math.SQRT2};
+    for(const point of [a,b])line(rissMove(point,tick,-4/k),rissMove(point,tick,4/k));
+  }
+  c.stroke();c.restore();
+}
+function rissFocusDraw(c,k,objects){
+  const walls=new Map(objects.filter(o=>o.type==='line').map(o=>[o.id,o]));
+  const wallIds=new Set(objects.map(o=>o.rissMeasure?.wallId).filter(Boolean));
+  if(F.wallMeasures.guides)rissDrawGuides(c,k,objects,walls);
+  const corners=new Map();
+  for(const object of objects){
+    const original=object.color?.toLowerCase();
+    const isEdge=object.type==='line'&&(object.rissEdge||wallIds.has(object.id));
+    const color=original==='#c52222'?'#ff8b82':
+      !isEdge&&['#333333','#222222','#111111','#000000','#202124','#1a1a1a'].includes(original)?'#dcebf1':object.color;
+    drawObj(c,isEdge?{...object,color,width:1.55/k}:{...object,color},{mode:'screen'});
+    if(!isEdge)continue;
+    const axis=rissWallAxis(object);
+    if(!axis)continue;
+    for(const point of [axis.start,rissMove(axis.start,axis.unit,axis.length)]){
+      const key=Math.round(point.x*1e5)+':'+Math.round(point.y*1e5);
+      corners.set(key,point);
+    }
+  }
+  c.save();c.lineWidth=1.1/k;c.strokeStyle='#fff';c.fillStyle=RISS.pointColor;
+  for(const point of corners.values()){
+    c.beginPath();c.arc(point.x,point.y,2.4/k,0,Math.PI*2);c.fill();c.stroke();
+  }
+  c.restore();
+}
+
 function fieldPaint(){
-  if(F.layers.online){
+  if(!F.rissView&&F.layers.online){
     if(F.basemap==='alkis')fieldMonitorWms();
     else fieldMonitorTiles();
   }
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  ctx.clearRect(0,0,CW,CH);ctx.fillStyle=fieldTheme('#edf2eb','#111d1d');ctx.fillRect(0,0,CW,CH);
+  ctx.clearRect(0,0,CW,CH);ctx.fillStyle=F.rissView?'#18252e':fieldTheme('#edf2eb','#111d1d');ctx.fillRect(0,0,CW,CH);
   ctx.save();
   const k=K();
   ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);
-  if(F.layers.online){
+  if(F.rissView)rissDrawGrid(ctx,k);
+  if(!F.rissView&&F.layers.online){
     ctx.save();ctx.globalAlpha=fieldTheme(1,.70);
     if(F.basemap==='alkis'&&F.onlineImage){
       const {image,box}=F.onlineImage;
@@ -4741,19 +4867,20 @@ function fieldPaint(){
     }else if(F.basemap!=='alkis')basemapDrawTiles(ctx,F.basemapTiles);
     ctx.restore();
   }
-  if(F.layers.nas&&fieldNasCode()){
+  if(!F.rissView&&F.layers.nas&&fieldNasCode()){
     drawMapLayer(ctx,false);
     drawMapLabels(ctx,{mode:'screen',labels:true});
   }
-  orderDraw(ctx,k);
+  if(!F.rissView)orderDraw(ctx,k);
   gnDraw(ctx,fieldLayer(),true);
   if(F.layers.drawing){
-    for(const o of S.objects){
+    if(F.rissView)rissFocusDraw(ctx,k,S.objects.map(object=>fieldLineResolved(object)));
+    else for(const o of S.objects){
       const visible=fieldLineResolved(o);
       const red=fieldUi.dark&&visible.color?.toLowerCase()==='#c52222';
       drawObj(ctx,red?{...visible,color:'#ff736c'}:visible,{mode:'screen'});
     }
-    if(S.draft)drawObj(ctx,S.draft,{mode:'screen'});
+    if(S.draft)drawObj(ctx,F.rissView?{...S.draft,color:'#e4eef5'}:S.draft,{mode:'screen'});
   }
   ctx.restore();
   ctx.setTransform(DPR,0,0,DPR,0,0);fieldOverlay();
@@ -4882,7 +5009,7 @@ function fieldSave(){
   const order=F.order?{regions:F.order.regions,code:F.order.code,visible:F.order.visible}:null;
   const data={v:2,objects:S.objects,page:S.page,grid:S.grid,style:S.style,gnss:gnProject(),
     measureData:mdProject(),map:MAP.loaded?mapProjectConfig():MAP.projectMap,
-    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,order,layers:F.layers,basemap:F.basemap,print:F.print,rissColor:RISS.color,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
+    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,order,layers:F.layers,basemap:F.basemap,rissView:F.rissView,wallMeasures:F.wallMeasures,print:F.print,rissColor:RISS.color,rissColors:rissColors(),rissWallDash:RISS.wallDash,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
   download(new Blob([JSON.stringify(data)],{type:'application/json'}),'HWR-Aussendienst_'+stamp()+'.json');
   toast('Neue Projektkopie gespeichert.','ok');
 }
@@ -4898,12 +5025,13 @@ function fieldOpenProject(raw,legacyLoad){
   if(!Array.isArray(data?.objects)){toast('Keine unterstützte HWR-Projektdatei.','err');return;}
   fieldStopFollow();
   const saved=data.field?.version===1?data.field:null;
-  RISS.color=/^#[0-9a-f]{6}$/i.test(saved?.rissColor||'')?saved.rissColor:'#c52222';
-  $('rissColor').value=RISS.color;
+  rissRestoreColors(saved?.rissColors||{color:saved?.rissColor,wallColor:saved?.rissColor});
+  rissSetWallDash(saved?.rissWallDash);
   fieldMode(saved?.mode===true);
   F.nas=null;F.nasError='';F.order=orderRestore(saved?.order);F.box=fieldValidRect(saved?.box)?saved.box:null;
-  F.location=null;F.basemap=fieldBasemapSource(saved?.basemap);fieldBasemapReset();
+  F.location=null;F.basemap=fieldBasemapSource(saved?.basemap);F.rissView=F.mode&&saved?.rissView===true;fieldBasemapReset();fieldRissViewSync();
   F.layers={online:true,nas:true,points:true,names:true,codes:true,drawing:true,...saved?.layers};
+  F.wallMeasures=rissReadWallSettings(saved?.wallMeasures);rissSyncWallSettings();
   if(saved?.print&&Object.hasOwn(PAGES,saved.print.format)&&Number.isInteger(saved.print.scale)&&saved.print.scale>0)
     F.print={codes:true,...saved.print,center:[saved.print.center?.x,saved.print.center?.y].every(Number.isFinite)?saved.print.center:null};
   else F.print={format:'A4',orient:'landscape',scale:500,center:null,online:false,nas:true,points:true,names:true,codes:true,drawing:true};
@@ -4951,6 +5079,7 @@ function fieldInit(){
   $('fieldLayersClose').onclick=()=>$('fieldLayersDialog').close();
   $('fieldAddNas').onclick=()=>$('fileMap').click();
   $('fieldLayersNas').onclick=()=>$('fileMap').click();
+  $('fieldRissView').onclick=()=>fieldSetRissView(!F.rissView);
   $('fieldGoNas').onclick=fieldGoNas;
   $('fieldLayersGoNas').onclick=fieldGoNas;
   $('fieldNasApply').onclick=fieldNasApply;
@@ -5158,7 +5287,7 @@ function fieldPrintPdf(p,g,image,background){
   if(p.points){
     const layer=fieldLayer(true,p.names,p.codes);
     const printed={points:new Map([...layer.points].map(([id,q])=>[id,{...g.at(q),name:q.name}])),
-      lines:layer.lines.map(l=>({...l,points:l.points.map(g.at)}))};
+      lines:layer.lines.map(l=>({...l,points:l.points.map(g.at)})),pointColor:layer.pointColor};
     gnPdf(doc,printed,p.names||p.codes,{w:g.w,h:g.h});
   }
   if(p.drawing)for(const o of S.objects){
@@ -5207,7 +5336,79 @@ async function fieldPrintExport(kind){
   finally{$('fpPdf').disabled=false;$('fpPng').disabled=false;}
 }
 
-const RISS={ids:[],note:'',color:'#c52222'};
+const RISS_DEFAULT_COLOR='#c52222';
+const RISS_COLOR_INPUTS={color:'rissColor',wallColor:'rissWallColor',pointColor:'rissPointColor'};
+const RISS={ids:[],note:'',color:RISS_DEFAULT_COLOR,wallColor:RISS_DEFAULT_COLOR,pointColor:RISS_DEFAULT_COLOR,wallDash:'solid'};
+function rissSetWallDash(value){
+  RISS.wallDash=value==='dash'||value==='dot'?value:'solid';
+  $('rissWallDash').value=RISS.wallDash;
+}
+function rissColors(){
+  return {color:RISS.color,wallColor:RISS.wallColor,pointColor:RISS.pointColor};
+}
+function rissRestoreColors(colors){
+  for(const [key,input] of Object.entries(RISS_COLOR_INPUTS)){
+    const value=colors?.[key];
+    RISS[key]=/^#[0-9a-f]{6}$/i.test(value||'')?value:RISS_DEFAULT_COLOR;
+    $(input).value=RISS[key];
+  }
+}
+function rissReadWallSettings(data){
+  const gap=data?.gapMeters;
+  return {guides:data?.guides!==false,gapMeters:Number.isFinite(gap)&&gap>0&&Number.isFinite(gap*FIELD_UNITS)?gap:2.25};
+}
+function rissSyncWallSettings(){
+  const {guides,gapMeters}=F.wallMeasures;
+  $('rissGuides').checked=guides;
+  $('rissGapSettings').hidden=guides;
+  $('rissGap').value=nf(gapMeters,2);
+  $('rissMeasureStatus').textContent='';
+}
+function rissPreferredGap(defaultGap){
+  return F.wallMeasures.guides?defaultGap:F.wallMeasures.gapMeters*FIELD_UNITS;
+}
+function rissShiftLabel(object,axis,shift){
+  const offset=rissMove({x:0,y:0},axis.normal,shift);
+  object.x+=offset.x;object.y+=offset.y;object.origin=rissMove(object.origin,axis.normal,shift);
+}
+function rissApplyGap(gapMeters){
+  if(F.wallMeasures.guides||!Number.isFinite(gapMeters)||gapMeters<=0)return false;
+  const distance=gapMeters*FIELD_UNITS;
+  if(!Number.isFinite(distance))return false;
+  F.wallMeasures.gapMeters=gapMeters;
+  let changed=0;
+  for(const object of S.objects){
+    const ref=object.rissMeasure;
+    if(ref?.kind!=='wall'||!object.origin)continue;
+    const axis=rissMeasureAxis(ref);
+    if(!axis)continue;
+    const gap=rissDot(rissVector(ref.base,object.origin),axis.normal);
+    const foot={x:-Math.sin(object.rot||0),y:Math.cos(object.rot||0)};
+    const side=Math.abs(gap)>1e-8?Math.sign(gap):-Math.sign(rissDot(foot,axis.normal)||1);
+    const shift=side*distance-gap;
+    if(Math.abs(shift)<1e-8)continue;
+    rissShiftLabel(object,axis,shift);changed++;
+  }
+  pushHist();requestRender();
+  return changed;
+}
+function rissMeasureSettingsInit(){
+  const dialog=$('rissMeasureDialog');
+  $('rissMeasureSettings').onclick=()=>{rissSyncWallSettings();dialog.showModal();};
+  $('rissMeasureClose').onclick=()=>dialog.close();
+  $('rissGuides').onchange=e=>{
+    F.wallMeasures.guides=e.target.checked;rissSyncWallSettings();pushHist();requestRender();
+  };
+  $('rissGapApply').onclick=()=>{
+    const changed=rissApplyGap(mdNum($('rissGap').value));
+    $('rissMeasureStatus').textContent=changed===false?'Gib einen Abstand größer als 0 m ein.':
+      changed===0?'Abstand für neue Wandmaße übernommen.':
+      changed+' Wandmaße verschoben. Abstand für neue Wandmaße übernommen.';
+  };
+  $('rissGap').onkeydown=event=>{
+    if(event.key==='Enter'){event.preventDefault();$('rissGapApply').click();}
+  };
+}
 const RISS_TOOLS={
   'riss-line':{label:'Punkte verbinden',minimum:2,hint:'Punkte in der gewünschten Reihenfolge antippen.'},
   'riss-ring':{label:'Gebäudeumring',minimum:3,hint:'Gebäudeecken der Reihe nach antippen. Der letzte Punkt wird mit dem ersten verbunden.'},
@@ -5219,8 +5420,25 @@ const rissVector=(a,b)=>({x:b.x-a.x,y:b.y-a.y});
 const rissDot=(a,b)=>a.x*b.x+a.y*b.y;
 const rissMove=(p,d,length)=>({x:p.x+d.x*length,y:p.y+d.y*length});
 const rissDistance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
-function rissReadable(a){
-  return a>Math.PI/2?a-Math.PI:a<=-Math.PI/2?a+Math.PI:a;
+function rissWrapAngle(angle){
+  return ((angle+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+}
+function rissTextFootAngle(axis,side){
+  // Local +y is the text's underside on the canvas.
+  return rissWrapAngle(axis.angle+(side>0?Math.PI:0));
+}
+function rissOutsideOffset(base,outward,vertices,preferred){
+  let clearance=preferred;
+  for(let i=0;i<vertices.length;i++){
+    const a=vertices[i],b=vertices[(i+1)%vertices.length],edge=rissVector(a,b);
+    const det=outward.x*edge.y-outward.y*edge.x;
+    if(Math.abs(det)<1e-10)continue;
+    const d=rissVector(base,a);
+    const alongRay=(d.x*edge.y-d.y*edge.x)/det;
+    const alongEdge=(d.x*outward.y-d.y*outward.x)/det;
+    if(alongRay>1e-7&&alongEdge>=0&&alongEdge<=1)clearance=Math.min(clearance,alongRay*.65);
+  }
+  return clearance;
 }
 function rissRingArea(vertices){
   if(vertices.length<3||new Set(vertices.map(p=>p.x+'/'+p.y)).size!==vertices.length)return null;
@@ -5269,7 +5487,7 @@ function rissText(base,anchor,value,angle,color,ref,underline='none'){
   o.x-=textMetrics(o).w/2;
   return o;
 }
-function rissBuild(ids,vertices,type,color){
+function rissBuild(ids,vertices,type,color,wallColor=color,wallDash=RISS.wallDash){
   if(type==='riss-chain'){
     const chain=rissStations(vertices);
     if(!chain)throw Error('Die Punkte folgen nicht vom Start- zum Endpunkt. Wähle sie der Reihe nach entlang der Kante.');
@@ -5290,11 +5508,16 @@ function rissBuild(ids,vertices,type,color){
   for(let i=0;i<vertices.length-(closed?0:1);i++){
     const j=(i+1)%vertices.length,a=vertices[i],b=vertices[j],axis=rissAxis(a,b);
     if(!axis)throw Error('Zwei aufeinanderfolgende Messpunkte liegen an derselben Stelle.');
-    const wall=rissLine(a,b,color,[ids[i],ids[j]]);
+    const wall=rissLine(a,b,wallColor,[ids[i],ids[j]]);
+    wall.rissEdge=true;wall.dash=wallDash;
     objects.push(wall);
     const base=rissMove(a,axis.unit,axis.length/2);
-    const anchor=rissMove(base,axis.normal,closed?-Math.sign(area)*4.5:4.5);
-    objects.push(rissText(base,anchor,axis.length,rissReadable(axis.angle),color,
+    const side=closed?-Math.sign(area):1;
+    const outward={x:axis.normal.x*side,y:axis.normal.y*side};
+    const preferred=rissPreferredGap(4.5);
+    const offset=closed?rissOutsideOffset(base,outward,vertices,preferred):preferred;
+    const anchor=rissMove(base,outward,offset);
+    objects.push(rissText(base,anchor,axis.length,rissTextFootAngle(axis,side),color,
       {kind:'wall',ids:[ids[i],ids[j]],wallId:wall.id,angle:axis.angle}));
   }
   return objects;
@@ -5344,18 +5567,34 @@ function rissRefreshMeasures(){
     rissUpdateLabel(object,axis,ref.kind==='wall'?axis.length:rissDot(rissVector(a,p),axis.unit));
   }
 }
-function rissFlip(){
-  const object=rissSelected(),ref=object?.rissMeasure;
-  if(!ref||!object.origin)return;
+function rissMeasureAxis(ref){
   const lookup=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
   const wall=ref.wallId&&S.objects.find(item=>item.id===ref.wallId);
   const [a,b]=ref.ids.map(id=>lookup.get(id));
-  const axis=ref.wallId?(wall&&rissWallAxis(wall)):(a&&b&&rissAxis(a,b));
+  return ref.wallId?(wall&&rissWallAxis(fieldLineResolved(wall))):(a&&b&&rissAxis(a,b));
+}
+function rissFlip(){
+  const object=rissSelected(),ref=object?.rissMeasure;
+  if(!ref||!object.origin)return;
+  const axis=rissMeasureAxis(ref);
   if(!axis){toast('Die zugehörige Messkante ist nicht mehr verfügbar.','warn');return;}
   const gap=rissDot(rissVector(ref.base,object.origin),axis.normal);
-  const offset=rissMove({x:0,y:0},axis.normal,-2*gap);
-  object.x+=offset.x;object.y+=offset.y;object.origin=rissMove(object.origin,axis.normal,-2*gap);
+  const foot={x:-Math.sin(object.rot||0),y:Math.cos(object.rot||0)};
+  const shift=Math.abs(gap)>1e-8?-2*gap:Math.sign(rissDot(foot,axis.normal)||1)*4.5;
+  rissShiftLabel(object,axis,shift);
+  if(ref.kind==='wall')object.rot=rissWrapAngle((object.rot||0)+Math.PI);
   pushHist();requestRender();
+}
+function rissAlignFoot(){
+  const object=rissSelected(),ref=object?.rissMeasure;
+  if(ref?.kind!=='wall'||!object.origin)return;
+  const axis=rissMeasureAxis(ref);
+  if(!axis){toast('Die zugehörige Messkante ist nicht mehr verfügbar.','warn');return;}
+  const gap=rissDot(rissVector(ref.base,object.origin),axis.normal);
+  if(Math.abs(gap)<1e-8){toast('Ziehe den Maßtext zuerst neben die Linie.','info');return;}
+  const angle=rissTextFootAngle(axis,Math.sign(gap));
+  if(Math.abs(rissWrapAngle(angle-(object.rot||0)))<1e-8)return;
+  object.rot=angle;pushHist();requestRender();
 }
 function rissStart(type){
   if(!F.mode)return;
@@ -5386,7 +5625,7 @@ function rissFinish(){
   const vertices=RISS.ids.map(id=>points.get(id));
   try{
     if(vertices.some(p=>!p))throw Error('Mindestens ein gewählter Messpunkt ist nicht mehr verfügbar.');
-    const objects=rissBuild(RISS.ids,vertices,S.tool,RISS.color);
+    const objects=rissBuild(RISS.ids,vertices,S.tool,RISS.color,RISS.wallColor);
     S.objects.push(...objects);RISS.ids=[];RISS.note='';
     S.sel.clear();setTool('select');pushHist();status();requestRender();
     toast('Riss und Maße angelegt. Maßtext antippen, um ihn zu verschieben oder zu drehen.','ok');
@@ -5407,26 +5646,43 @@ function rissDraw(){
   const coords=RISS.ids.map(id=>lookup.get(id)).filter(Boolean).map(p=>w2s(p.x,p.y));
   if(!coords.length)return;
   ctx.save();
-  ctx.strokeStyle=RISS.color;ctx.lineWidth=2;ctx.setLineDash([6,3]);
+  ctx.strokeStyle=S.tool==='riss-chain'?RISS.color:RISS.wallColor;ctx.lineWidth=2;ctx.lineCap='round';
+  ctx.setLineDash(S.tool==='riss-chain'?[6,3]:dashArray(RISS.wallDash,ctx.lineWidth));
   ctx.beginPath();ctx.moveTo(coords[0].x,coords[0].y);
   for(const p of coords.slice(1))ctx.lineTo(p.x,p.y);
   if(S.tool==='riss-ring'&&coords.length>2)ctx.closePath();
   ctx.stroke();ctx.setLineDash([]);ctx.font='12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
   coords.forEach((p,i)=>{
     ctx.beginPath();ctx.arc(p.x,p.y-13,8,0,Math.PI*2);
-    ctx.fillStyle=RISS.color;ctx.fill();ctx.fillStyle='#fff';ctx.fillText(String(i+1),p.x,p.y-13);
+    ctx.fillStyle=RISS.pointColor;ctx.fill();ctx.fillStyle='#fff';ctx.fillText(String(i+1),p.x,p.y-13);
   });
   ctx.restore();
 }
 function rissInit(){
+  rissMeasureSettingsInit();
   $('rissMenuOpen').onclick=()=>$('rissMenu').showModal();
   $('rissMenuClose').onclick=()=>$('rissMenu').close();
   for(const button of $('rissMenu').querySelectorAll('[data-riss-tool]'))button.onclick=()=>rissStart(button.dataset.rissTool);
-  $('rissColor').oninput=e=>{RISS.color=e.target.value;requestRender();};
+  for(const [key,input] of Object.entries(RISS_COLOR_INPUTS)){
+    $(input).oninput=e=>{RISS[key]=e.target.value;requestRender();};
+    $(input).onchange=()=>pushHist();
+  }
+  $('rissWallDash').onchange=e=>{rissSetWallDash(e.target.value);pushHist();requestRender();};
+  $('rissSelectedDash').onchange=e=>{
+    const object=rissSelected();
+    if(object?.type!=='line')return;
+    object.dash=e.target.value;pushHist();requestRender();
+  };
+  $('rissSelectedWallColor').onchange=e=>{
+    const object=rissSelected();
+    if(object?.type!=='line')return;
+    object.color=e.target.value;pushHist();requestRender();
+  };
   $('rissPop').onclick=()=>{RISS.ids.pop();RISS.note='';rissSync();requestRender();};
   $('rissCancel').onclick=()=>{RISS.ids=[];RISS.note='';setTool('hand');};
   $('rissFinish').onclick=rissFinish;
   $('rissFlip').onclick=rissFlip;
+  $('rissAlignFoot').onclick=rissAlignFoot;
   $('rissMeasureColor').onchange=e=>{
     const object=rissSelected();
     if(object?.rissMeasure){object.color=e.target.value;pushHist();requestRender();}
@@ -5452,7 +5708,7 @@ function fieldDimSelected(){
     const axis=rissWallAxis(fieldLineResolved(wall));
     if(!axis){toast('Die Linie hat keine messbare Länge.','warn');return;}
     const base=rissMove(axis.start,axis.unit,axis.length/2);
-    label=rissText(base,rissMove(base,axis.normal,Math.max(4.5,26/K())),axis.length,rissReadable(axis.angle),RISS.color,
+    label=rissText(base,rissMove(base,axis.normal,rissPreferredGap(Math.max(4.5,26/K()))),axis.length,rissTextFootAngle(axis,1),RISS.color,
       {kind:'wall',ids:[wall.survey?.[1]??null,wall.survey?.[2]??null],wallId:wall.id,angle:axis.angle});
     S.objects.push(label);pushHist();
   }
@@ -5467,8 +5723,14 @@ function fieldUpdateSelection(current){
   if($('fieldEditTitle').textContent!==heading)$('fieldEditTitle').textContent=heading;
   $('fieldMove').setAttribute?.('aria-pressed',String(!!current&&fieldUi.move));
   $('fieldDim').hidden=current?.type!=='line';
+  const wallColor=$('rissSelectedWallColor');
+  $('rissSelectedWallOptions').hidden=current?.type!=='line';
+  $('rissSelectedDashOptions').hidden=current?.type!=='line';
+  if(current?.type==='line')$('rissSelectedDash').value=current.dash||'solid';
+  if(current?.type==='line'&&document.activeElement!==wallColor)wallColor.value=current.color;
   $('fieldRotate90').hidden=!current||!handlesFor(current).some(handle=>handle.kind==='rot');
   $('rissMeasureOptions').hidden=!current?.rissMeasure;
+  $('rissAlignFoot').hidden=current?.rissMeasure?.kind!=='wall';
   if(current?.rissMeasure&&document.activeElement!==$('rissMeasureColor'))$('rissMeasureColor').value=current.color;
 }
 function fieldDemo(){
@@ -5493,6 +5755,7 @@ function fieldDemo(){
   $('fieldDemoBadge').hidden=false;
   fieldSyncLayers();mdList();pushHist();
   rissStart('riss-ring');
+  if(new URLSearchParams(location.search||'').get('riss')==='1')fieldSetRissView(true);
   const area=fieldBounds(MD.points.map(fieldPoint));
   fieldFit({x:area.x-18,y:area.y-22,w:area.w+36,h:area.h+44});
   if(S.view.zoom>2.25)fieldCenter({x:area.x+area.w/2,y:area.y+area.h/2},2.25);
