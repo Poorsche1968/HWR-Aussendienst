@@ -192,6 +192,17 @@ body:not(.field-legacy) #side:not(.open){display:none}
 @media(max-width:600px){body:not(.field-legacy) #toolbar{flex-basis:82px;width:82px}}
 #fieldNasSetup{margin:8px 0;padding:8px;border:1px solid #d5e0e1;border-radius:8px}
 #fieldNasSetup input{max-width:8em}
+
+#rissBar{position:absolute;z-index:6;left:8px;bottom:40px;max-width:min(560px,calc(100% - 16px));background:#fffffff5;
+  border:1px solid #d5e0e1;border-radius:10px;padding:8px 10px;box-shadow:0 3px 12px #16343f22}
+#rissBar p{margin:4px 0}
+#rissBar button,#rissMenu button{min-height:42px}
+#fieldEditActions{position:absolute;z-index:7;right:10px;bottom:40px;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;max-width:calc(100% - 20px);padding:6px;background:#fff;border:1px solid #d5e0e1;border-radius:10px;box-shadow:0 3px 12px #16343f22}
+#fieldEditActions[hidden],.field-legacy #fieldEditActions{display:none}
+#fieldEditActions .btn,#mdShowMap{min-height:44px}
+#rissMeasureOptions{align-items:center;gap:4px;display:inline-flex}
+#rissMeasureOptions input[type=color],#rissColor{min-height:34px;width:42px;padding:2px}
+#rissMeasureOptions[hidden],.field-legacy #rissMenuOpen,.field-legacy #rissBar{display:none!important}
 </style>
 </head>
 <body>
@@ -223,8 +234,20 @@ body:not(.field-legacy) #side:not(.open){display:none}
   <button class="btn" id="fieldLocate">Mein Standort</button>
   <button class="btn" id="fieldPoints">Zu Messpunkten</button>
   <button class="btn" id="fieldBox">Plotbox</button>
+  <button class="btn" id="rissMenuOpen">Riss</button>
   <button class="btn" id="fieldPrint">Drucken</button>
-  <button class="btn" id="fieldRotate90" hidden>↻ 90° drehen</button>
+</div>
+<div id="fieldEditActions" role="group" aria-label="Ausgewähltes Objekt" hidden>
+  <button class="btn" id="fieldRotate90">↻ 90° drehen</button>
+  <span id="rissMeasureOptions" hidden><button class="btn" id="rissFlip" type="button">Maßseite wechseln</button>
+  <input type="color" id="rissMeasureColor" aria-label="Farbe des ausgewählten Maßtexts"></span>
+  <button class="btn" id="fieldEditDone" type="button">Fertig</button>
+</div>
+<div id="rissBar" hidden>
+  <strong id="rissCount"></strong><p id="rissHint" role="status" aria-live="polite"></p>
+  <div class="row"><button id="rissPop" class="btn" type="button">Letzten Punkt lösen</button>
+    <button id="rissFinish" class="btn on" type="button">Übernehmen</button>
+    <button id="rissCancel" class="btn" type="button">Abbrechen</button></div>
 </div>
 <div id="fieldStatus"><span id="fieldOnlineStatus"></span><span id="fieldLocationStatus" role="status"></span></div>
 
@@ -409,6 +432,14 @@ body:not(.field-legacy) #side:not(.open){display:none}
   </div>
 </dialog>
 
+<dialog id="rissMenu" class="field-dialog" aria-label="Riss zeichnen">
+ <div class="field-dialog-head"><strong>Riss zeichnen</strong><button class="btn" id="rissMenuClose" type="button">Schließen</button></div>
+ <label>Farbe für neue Risslinien und Maße <input id="rissColor" type="color" value="#c52222"></label>
+ <div class="row"><button class="btn" data-riss-tool="riss-line" type="button">Punkte verbinden</button>
+  <button class="btn" data-riss-tool="riss-ring" type="button">Gebäudeumring</button>
+  <button class="btn" data-riss-tool="riss-chain" type="button">Maßkette</button></div>
+ <p class="hint">Wähle die Messpunkte der Reihe nach. Beim Gebäudeumring entstehen Wandmaße. Die Maßkette gibt die Abstände ab 0,00 m entlang der ausgewählten Kante an.</p>
+</dialog>
 <dialog id="fieldLayersDialog" class="field-dialog" aria-label="Kartenebenen">
   <div class="field-dialog-head"><strong>Kartenebenen</strong><button class="btn" id="fieldLayersClose">Schließen</button></div>
   <label><input id="fieldLayer_online" type="checkbox"> Online-Liegenschaftskarte Niedersachsen</label>
@@ -483,6 +514,7 @@ body:not(.field-legacy) #side:not(.open){display:none}
           <option value="25832">ETRS89 / UTM 32N · EPSG:25832</option>
           <option value="25833">ETRS89 / UTM 33N · EPSG:25833</option>
           <option value="4647">ETRS89 / UTM 32N mit Zonenpräfix · EPSG:4647</option>
+          <option value="5652">ETRS89 / UTM 32N (N/E) mit Zonenpräfix · EPSG:5652</option>
           <option value="5650">ETRS89 / UTM 33N mit Zonenpräfix · EPSG:5650</option>
           <option value="31466">DHDN / Gauß-Krüger 2 · EPSG:31466</option>
           <option value="31467">DHDN / Gauß-Krüger 3 · EPSG:31467</option>
@@ -501,6 +533,7 @@ body:not(.field-legacy) #side:not(.open){display:none}
       <div class="md-table"><table id="mdPreview"></table></div>
       <button class="btn" id="mdOpenLayout" type="button" disabled>Zum Lageplan</button>
       <button class="btn md-primary" id="mdImport" type="button" disabled>Gültige Punkte importieren</button>
+      <button class="btn" id="mdShowMap" type="button" hidden>Auf Karte zeigen</button>
     </section>
     <section>
       <h3>Importierte Messpunkte</h3>
@@ -533,7 +566,7 @@ body:not(.field-legacy) #side:not(.open){display:none}
   </div>
 </dialog>
 
-<input type="file" id="fileMap" accept=".xml,.gml,.nas,text/xml" style="display:none">
+<input type="file" id="fileMap" accept=".xml,.gml,.nas,.zip,.gz,text/xml,application/zip,application/gzip" style="display:none">
 <input type="file" id="fileProj" accept=".json,application/json" style="display:none">
 <script src="vendor/jspdf.umd.min.js"></script>
 <script src="vendor/proj4.js"></script>
@@ -681,7 +714,10 @@ function objBBox(o){
       return {x:Math.min(p1.x,p2.x),y:Math.min(p1.y,p2.y),w:Math.abs(p2.x-p1.x),h:Math.abs(p2.y-p1.y)}; }
     case 'rect':{ const c=rectCorners(o); const xs=c.map(p=>p.x),ys=c.map(p=>p.y);
       return {x:Math.min(...xs),y:Math.min(...ys),w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)}; }
-    case 'text':{ const m=textMetrics(o); return {x:o.x-1,y:o.y-o.size,w:m.w+2,h:m.h+2}; }
+    case 'text':{
+      const corners=textCorners(o),xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
+      return {x:Math.min(...xs),y:Math.min(...ys),w:Math.max(...xs)-Math.min(...xs),h:Math.max(...ys)-Math.min(...ys)};
+    }
     default:{ const s=o.size||16; return {x:o.x-s/2,y:o.y-s/2,w:s,h:s}; }
   }
 }
@@ -690,6 +726,14 @@ function textMetrics(o){
   ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.font=(o.size*10)+'px system-ui,sans-serif';
   let w=0; for(const l of lines) w=Math.max(w,ctx.measureText(l).width/10);
   ctx.restore(); return {w:w, h:lines.length*lh, lines, lh};
+}
+function textBounds(o){
+  const m=textMetrics(o);
+  return {x:o.x-1,y:o.y-o.size-1,w:m.w+2,h:m.h+2};
+}
+function textCorners(o){
+  const {x,y,w,h}=textBounds(o),origin=originOf(o);
+  return [{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}].map(p=>rotPt(p,origin,o.rot||0));
 }
 function hitTest(o,p,tolMM){
   const g=originOf(o), r=o.rot||0, q=unrotPt(p,g,r);
@@ -702,14 +746,17 @@ function hitTest(o,p,tolMM){
       if(o.fill) return q.x>=x1-tolMM&&q.x<=x2+tolMM&&q.y>=y1-tolMM&&q.y<=y2+tolMM;
       const inO=q.x>=x1-tolMM&&q.x<=x2+tolMM&&q.y>=y1-tolMM&&q.y<=y2+tolMM;
       const inI=q.x>=x1+tolMM&&q.x<=x2-tolMM&&q.y>=y1+tolMM&&q.y<=y2-tolMM; return inO&&!inI; }
-    case 'text':{ const m=textMetrics(o); return q.x>=o.x-1&&q.x<=o.x+m.w+1&&q.y>=o.y-o.size-1&&q.y<=o.y-o.size+m.h+1; }
+    case 'text':{
+      const b=textBounds(o);
+      return q.x>=b.x-tolMM&&q.x<=b.x+b.w+tolMM&&q.y>=b.y-tolMM&&q.y<=b.y+b.h+tolMM;
+    }
     default:{ const s=(o.size||16)/2+tolMM; return Math.hypot(q.x-o.x,q.y-o.y)<=s; }
   }
 }
 function pickAt(p,tolMM){ for(let i=S.objects.length-1;i>=0;i--) if(hitTest(S.objects[i],p,tolMM)) return S.objects[i]; return null; }
-function fieldPickGeometry(p){
+function fieldPickGeometry(p,pointerType){
   if(!F.layers.drawing)return null;
-  const edge=pickAt(p,tolMM());
+  const edge=pickAt(p,0)||pickAt(p,fieldPickTolerance(pointerType));
   if(edge)return edge;
   // Auch ungefüllte Rechtecke lassen sich innen greifen.
   for(let i=S.objects.length-1;i>=0;i--){
@@ -718,8 +765,8 @@ function fieldPickGeometry(p){
   }
   return null;
 }
-function fieldTapGeometry(p){
-  const object=fieldPickGeometry(p);
+function fieldTapGeometry(p,pointerType){
+  const object=fieldPickGeometry(p,pointerType);
   if(!object)return false;
   abortDraft();setTool('select');
   S.sel.clear();S.sel.add(object.id);status();requestRender();
@@ -932,7 +979,15 @@ function drawOverlays(){
   const sel=selObjects();
   if(sel.length){
     ctx.save(); ctx.strokeStyle='#1e6fd9'; ctx.lineWidth=1; ctx.setLineDash([4,3]);
-    for(const o of sel){ if(o.type==='path') continue; const b=objBBox(o), a=w2s(b.x,b.y); ctx.strokeRect(a.x,a.y,b.w*k,b.h*k); }
+    for(const o of sel){
+      if(o.type==='text'){
+        ctx.beginPath();
+        textCorners(o).forEach((q,i)=>{const p=w2s(q.x,q.y);i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);});
+        ctx.closePath();ctx.stroke();
+      }else if(o.type!=='path'){
+        const b=objBBox(o),a=w2s(b.x,b.y);ctx.strokeRect(a.x,a.y,b.w*k,b.h*k);
+      }
+    }
     ctx.setLineDash([]); ctx.restore();
     if(sel.length===1) drawHandles(sel[0]);
   }
@@ -964,12 +1019,15 @@ function handlesFor(o){
     H.push({id:'p1',...rotPt({x:o.x1,y:o.y1},g,a),kind:'pt'});
     H.push({id:'p2',...rotPt({x:o.x2,y:o.y2},g,a),kind:'pt'});
     const mid={x:(o.x1+o.x2)/2,y:(o.y1+o.y2)/2};
-    H.push({id:'rot',...rotPt({x:mid.x,y:mid.y-off},g,a),kind:'rot'});
+    const axis=F.mode?rissAxis({x:o.x1,y:o.y1},{x:o.x2,y:o.y2}):null;
+    const grip=axis?rissMove(mid,axis.normal,-off):{x:mid.x,y:mid.y-off};
+    H.push({id:'rot',...rotPt(grip,g,a),kind:'rot'});
   } else if(o.type==='rect'){
     const c=rectCorners(o); ['c0','c1','c2','c3'].forEach((id,i)=>H.push({id,x:c[i].x,y:c[i].y,kind:'pt'}));
     H.push({id:'rot',...rotPt({x:o.x+o.w/2,y:Math.min(o.y,o.y+o.h)-off},g,a),kind:'rot'});
   } else if(o.type==='text'){
-    H.push({id:'rot',...rotPt({x:o.x,y:o.y-o.size-off*0.6},g,a),kind:'rot'});
+    const b=textBounds(o);
+    H.push({id:'rot',...rotPt({x:b.x+b.w/2,y:b.y-off},g,a),kind:'rot'});
   } else if(o.type==='north'||o.type==='contarrow'){
     H.push({id:'rot',...rotPt({x:o.x,y:o.y-(o.size||16)/2-off*0.5},g,a),kind:'rot'});
     H.push({id:'size',...rotPt({x:o.x+(o.size||16)/2,y:o.y+(o.size||16)/2},g,a),kind:'size'});
@@ -981,7 +1039,7 @@ function drawHandles(o){
   for(const h of H){ const p=w2s(h.x,h.y);
     ctx.beginPath();
     if(h.kind==='rot'){
-      ctx.fillStyle='#1e6fd9';ctx.arc(p.x,p.y,11,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#1e6fd9';ctx.arc(p.x,p.y,F.mode?14:11,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();
       ctx.fillStyle='#fff';ctx.font='15px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText('↻',p.x,p.y);
@@ -1158,6 +1216,11 @@ function onDown(e){
       startGesture(); abortDraft(); return;
     }
     if(F.mode&&e.pointerType==='touch'&&S.tool==='plotbox')return;
+    if(rissActive()){
+      pointers.get(e.pointerId).riss=e.button===0;
+      gesture={pan:true,last:evPt(e)};
+      return;
+    }
     if(F.mode&&e.pointerType==='touch'&&($('fieldFingerDrawing').checked||S.tool==='select')&&S.tool!=='hand'){
       const record=pointers.get(e.pointerId);
       record.pending=true;record.begin=evWorld(e);
@@ -1167,6 +1230,7 @@ function onDown(e){
     if(e.button===1||e.button===2){ gesture={pan:true,last:evPt(e)}; return; }
 
     startTool(evWorld(e),e);
+    if(F.mode&&S.tool==='select'&&S.drag)F.fieldStateBackup=structuredClone(S.objects);
     requestRender();
   }catch(err){ console.error(err); }
 }
@@ -1177,7 +1241,7 @@ function onMove(e){
     const rec=pointers.get(e.pointerId);
     if(rec){ const p=evPt(e); rec.moved+=Math.hypot(p.x-rec.p.x,p.y-rec.p.y); rec.p=p; rec.t=performance.now(); }
     if(gesture&&gesture.pinch&&countTouch()>=2){ doGesture(); return; }
-    if(gesture&&gesture.pan){ if(!rec)return; const p=evPt(e); S.view.ox+=p.x-gesture.last.x; S.view.oy+=p.y-gesture.last.y; gesture.last=p; status(); requestRender(); return; }
+    if(gesture&&gesture.pan){ if(!rec||rec.riss&&rec.moved<5)return; const p=evPt(e); S.view.ox+=p.x-gesture.last.x; S.view.oy+=p.y-gesture.last.y; gesture.last=p; status(); requestRender(); return; }
     const w=evWorld(e);
     updateStatusCoords(w);
     if(!rec) return;
@@ -1210,11 +1274,12 @@ function onUp(e){
     }
     if(gesture&&gesture.pan){
       gesture=null;
-      if(F.mode&&S.tool==='hand'&&rec&&rec.moved<5&&e.button===0)fieldTapGeometry(evWorld(e));
+      if(rec?.riss&&rec.moved<5&&rissActive())rissPick(evWorld(e));
+      else if(F.mode&&S.tool==='hand'&&rec&&rec.moved<5&&e.button===0)fieldTapGeometry(evWorld(e),e.pointerType);
       return;
     }
     if(!rec||rec.suppressed) return;
-    if(F.mode&&rec.moved<5&&['line','rect','rw'].includes(S.tool)&&!S.chain&&!S.house&&fieldTapGeometry(evWorld(e))){
+    if(F.mode&&rec.moved<5&&['line','rect','rw'].includes(S.tool)&&!S.chain&&!S.house&&fieldTapGeometry(evWorld(e),e.pointerType)){
       F.fieldStateBackup=null;
       return;
     }
@@ -1255,6 +1320,7 @@ function abortDraft(){ S.draft=null; S.marquee=null; S.lasso=null; S.drag=null; 
 /* ----------------------- Werkzeuglogik ----------------------- */
 function tolMM(){ return (COARSE?22:14)/K()*0.6; }
 function handleTol(){ return (COARSE?22:14)/K(); }
+function fieldPickTolerance(type){return (type==='touch'?16:type==='pen'?10:8)/K();}
 
 function startTool(w,e){
   const shift=e.shiftKey, T=S.tool;
@@ -1264,11 +1330,15 @@ function startTool(w,e){
   if(T==='select'){
     const sel=selObjects();
     if(sel.length===1){
-      const H=handlesFor(sel[0]);
-      for(const h of H){ if(Math.hypot(h.x-w.x,h.y-w.y)<=handleTol()){
-        S.drag={mode:'handle',obj:sel[0],h:h.id,kind:h.kind,start:w,snap:JSON.parse(JSON.stringify(sel[0]))}; return; } }
+      const h=handlesFor(sel[0]).map(handle=>({...handle,distance:Math.hypot(handle.x-w.x,handle.y-w.y)}))
+        .sort((a,b)=>a.distance-b.distance).find(handle=>handle.distance<=(F.mode?
+          (e.pointerType==='touch'?(handle.kind==='rot'?22:15):14)/K():handleTol()));
+      if(h){
+        S.drag={mode:'handle',obj:sel[0],h:h.id,kind:h.kind,handle:h,start:w,snap:structuredClone(sel[0])};
+        return;
+      }
     }
-    const hit=F.mode?fieldPickGeometry(w):pickAt(w,tolMM());
+    const hit=F.mode?fieldPickGeometry(w,e.pointerType):pickAt(w,tolMM());
     if(hit){
       if(shift){ S.sel.has(hit.id)?S.sel.delete(hit.id):S.sel.add(hit.id); }
       else if(!S.sel.has(hit.id)){ S.sel.clear(); S.sel.add(hit.id); }
@@ -1299,7 +1369,11 @@ function startTool(w,e){
       dash:S.style.dash,fill:S.style.fill,caps:S.style.caps,cap:S.style.capR,capR:S.style.capR,rot:0,_ax:s.x,_ay:s.y};
     return;
   }
-  if(T==='text'){ const hit=pickAt(w,tolMM()); openTextEditor(hit&&hit.type==='text'?hit:null,w); return; }
+  if(T==='text'){
+    const hit=pickAt(w,tolMM());
+    if(hit?.rissMeasure){fieldTapGeometry(w);return;}
+    openTextEditor(hit&&hit.type==='text'?hit:null,w);return;
+  }
   if(T==='lasso'){ S.lasso=[w]; return; }
   if(T==='eraser'){ S.drag={mode:'erase',changed:false}; eraseAt(w); return; }
   if(T==='rw'){ startRW(w,e); return; }
@@ -1314,10 +1388,22 @@ function moveTool(w,e){
     let dx=w.x-S.drag.start.x, dy=w.y-S.drag.start.y;
     if(shift){ if(Math.abs(dx)>Math.abs(dy)) dy=0; else dx=0; }
     const objs=selObjects();
-    objs.forEach((o,i)=>translateTo(o,S.drag.orig[i],dx,dy));
+    objs.forEach((o,i)=>{
+      const original=S.drag.orig[i];
+      if(!original)return;
+      translateTo(o,original,dx,dy);
+      if(F.mode&&o.rissMeasure?.wallId&&S.sel.has(o.rissMeasure.wallId)&&original.rissMeasure){
+        o.rissMeasure.base={x:original.rissMeasure.base.x+dx,y:original.rissMeasure.base.y+dy};
+      }
+    });
+    if(F.mode)for(const object of objs)if(object.type==='line')rissSyncWall(object);
     return;
   }
-  if(S.drag&&S.drag.mode==='handle'){ dragHandle(w,e); return; }
+  if(S.drag&&S.drag.mode==='handle'){
+    dragHandle(w,e);
+    if(F.mode&&S.drag.obj.type==='line')rissSyncWall(S.drag.obj);
+    return;
+  }
   if(S.marquee){ S.marquee.x1=w.x; S.marquee.y1=w.y; return; }
   if(S.lasso){ S.lasso.push(w); return; }
   if(!S.draft){ if(T==='rw'&&S.chain) rwPreview(w,e); doSnap(w,{axisFoot:true}); return; }
@@ -1357,16 +1443,19 @@ function moveTool(w,e){
 function endTool(w,e){
   if(S.drag){
     const m=S.drag.mode;
-    if(F.mode&&m==='move'&&S.drag.orig?.some(original=>{
-      const o=S.objects.find(item=>item.id===original.id);
-      return o?.survey&&(o.x1!==original.x1||o.y1!==original.y1||o.x2!==original.x2||o.y2!==original.y2);
-    })) for(const object of selObjects())delete object.survey;
-    if(F.mode&&m==='handle'&&S.drag.obj?.survey){
-      const o=S.drag.obj,prev=S.drag.snap;
-      if(o.rot!==prev.rot||o.x1!==prev.x1||o.y1!==prev.y1||o.x2!==prev.x2||o.y2!==prev.y2)delete o.survey;
-    }
+    const originals=m==='move'?S.drag.orig:m==='handle'?[S.drag.snap]:[];
+    const changed=originals.filter(source=>{
+      const object=S.objects.find(item=>item.id===source.id);
+      if(!object)return false;
+      const moved=JSON.stringify(object)!==JSON.stringify(source);
+      if(F.mode&&object.survey&&moved)delete object.survey;
+      return moved;
+    });
+    if(F.mode&&changed.some(source=>source.survey))
+      toast('Geänderte Linie ist jetzt freie Geometrie.','info');
+    const erased=S.drag.changed;
     S.drag=null;
-    if(m==='move'||m==='handle'||m==='erase'||m==='mapmove') pushHist();
+    if(changed.length||m==='erase'&&erased||m==='mapmove')pushHist();
     S.liveLabel=null; return;
   }
   if(S.marquee){
@@ -1424,6 +1513,7 @@ function dragHandle(w,e){
   }
   if(D.kind==='size'){ const d=Math.hypot(w.x-g.x,w.y-g.y)*2; o.size=clamp(d,6,80); return; }
   // Punkt-Handles (im unrotierten Objektsystem rechnen, Drehpunkt fixieren)
+  if(F.mode&&D.handle)w={x:w.x+D.handle.x-D.start.x,y:w.y+D.handle.y-D.start.y};
   const q=unrotPt(w,g,a);
   if(o.type==='line'){
     let t=doSnap(w,{skipId:o.id,axisFoot:true}); let qq=unrotPt({x:t.x,y:t.y},g,a);
@@ -1675,12 +1765,23 @@ function srsDim(el){
   return 2;
 }
 function coordsFrom(el,swap,meta){
-  const dim=srsDim(el);
-  const raw=el.textContent.trim().split(/\s+/);
+  const text=el.textContent.trim();
+  if(!text)return [];
+  const legacy=el.localName==='coordinates';
+  const tupleSeparator=el.getAttribute('ts')||' ';
+  const coordinateSeparator=el.getAttribute('cs')||',';
+  const decimal=el.getAttribute('decimal')||'.';
+  const tuples=legacy?(tupleSeparator===' '?text.split(/\s+/):text.split(tupleSeparator)):
+    null;
+  const dim=legacy&&text.includes(coordinateSeparator)?tuples[0].split(coordinateSeparator).length:
+    el.localName==='pos'?text.split(/\s+/).length:srsDim(el);
+  const raw=legacy&&text.includes(coordinateSeparator)?tuples.flatMap(tuple=>tuple.split(coordinateSeparator)):
+    text.split(/\s+/);
+  if(![2,3].includes(dim)||raw.length%dim)return [];
   const out=[];
   for(let i=0;i+dim-1<raw.length;i+=dim){
-    let a=parseFloat(raw[i]),b=parseFloat(raw[i+1]);
-    if(!isFinite(a)||!isFinite(b)) continue;
+    const a=Number(raw[i].replace(decimal,'.')),b=Number(raw[i+1].replace(decimal,'.'));
+    if(!raw[i].trim()||!raw[i+1].trim()||!Number.isFinite(a)||!Number.isFinite(b))return [];
     const e=swap?b:a, n=swap?a:b;
     const L=out.length;
     if(L>=2&&Math.abs(out[L-2]-e)<1e-6&&Math.abs(out[L-1]-n)<1e-6) continue; // Dubletten
@@ -1689,15 +1790,20 @@ function coordsFrom(el,swap,meta){
   if(out.length>=2) gnReadMapRef(el,meta);
   return out;
 }
-function ringCoords(ringParent,swap,meta){
+function ringCoords(ringParent,swap,meta,close=false){
   // exterior/interior: alle posList/pos in Dokumentreihenfolge verketten (LinearRing ODER Ring/curveMember/Curve/segments)
   const lists=[...ringParent.getElementsByTagNameNS('*','posList')];
   let c=[];
   if(lists.length){ for(const pl of lists){ const cc=coordsFrom(pl,swap,meta);
       if(c.length&&cc.length&&Math.abs(c[c.length-2]-cc[0])<1e-6&&Math.abs(c[c.length-1]-cc[1])<1e-6) c=c.concat(cc.slice(2));
       else c=c.concat(cc); } }
-  else { for(const p of ringParent.getElementsByTagNameNS('*','pos')) c=c.concat(coordsFrom(p,swap,meta)); }
-  if(c.length>=6){ if(Math.abs(c[0]-c[c.length-2])>1e-6||Math.abs(c[1]-c[c.length-1])>1e-6) c.push(c[0],c[1]); }
+  else {
+    const positions=[...ringParent.getElementsByTagNameNS('*','pos')];
+    for(const pos of positions.length?positions:ringParent.getElementsByTagNameNS('*','coordinates')){
+      c=c.concat(coordsFrom(pos,swap,meta));
+    }
+  }
+  if(close&&c.length>=6){ if(Math.abs(c[0]-c[c.length-2])>1e-6||Math.abs(c[1]-c[c.length-1])>1e-6) c.push(c[0],c[1]); }
   return c;
 }
 function extractGeom(fe,swap,meta){
@@ -1707,9 +1813,9 @@ function extractGeom(fe,swap,meta){
   for(const s of surf){
     if(seen.has(s)) continue; seen.add(s);
     const rings=[];
-    for(const ex of kidsLocal(s,'exterior')) { const c=ringCoords(ex,swap,meta); if(c.length>=8) rings.push(c); }
-    if(!rings.length){ const ex=firstLocal(s,'exterior'); if(ex){ const c=ringCoords(ex,swap,meta); if(c.length>=8) rings.push(c);} }
-    for(const it of kidsLocal(s,'interior')){ const c=ringCoords(it,swap,meta); if(c.length>=8) rings.push(c); }
+    for(const ex of kidsLocal(s,'exterior')) { const c=ringCoords(ex,swap,meta,true); if(c.length>=8) rings.push(c); }
+    if(!rings.length){ const ex=firstLocal(s,'exterior'); if(ex){ const c=ringCoords(ex,swap,meta,true); if(c.length>=8) rings.push(c);} }
+    for(const it of kidsLocal(s,'interior')){ const c=ringCoords(it,swap,meta,true); if(c.length>=8) rings.push(c); }
     if(rings.length) polys.push(rings);
   }
   if(!polys.length){
@@ -1724,6 +1830,7 @@ function extractGeom(fe,swap,meta){
 }
 function parseNAS(text){
   const t0=performance.now();
+  if(/<!DOCTYPE\s/i.test(text))throw new Error('NAS mit DTD wird nicht eingelesen. Bitte eine NAS-Datei ohne DTD exportieren.');
   const doc=new DOMParser().parseFromString(text,'application/xml');
   const perr=doc.getElementsByTagName('parsererror');
   if(perr.length) throw new Error('Die Datei ist kein gültiges XML.');
@@ -1733,8 +1840,19 @@ function parseNAS(text){
   for(const tag of featureTags)for(const container of doc.getElementsByTagNameNS('*',tag)){
     for(const element of container.children)if(/^AX_|^AP_/.test(element.localName))candidates.add(element);
   }
-  if(/^AX_|^AP_/.test(doc.documentElement.localName))candidates.add(doc.documentElement);
-  if(!candidates.size)throw new Error('Keine unterstützten ALKIS-Objekte in der Datei gefunden. Bitte einen NAS-Bestandsauszug wählen.');
+  if(!candidates.size){
+    const root=doc.documentElement;
+    const isFeature=element=>/^(AX_|AP_)/.test(element.localName);
+    const hasId=element=>element.getAttributeNS('http://www.opengis.net/gml/3.2','id')||element.getAttribute('gml:id');
+    if(isFeature(root)&&hasId(root))candidates.add(root);
+    else{
+      for(const element of doc.getElementsByTagNameNS('*','*')){
+        if(isFeature(element)&&hasId(element))candidates.add(element);
+      }
+      if(!candidates.size&&isFeature(root)&&!/auftrag|auszug|ergebnis/i.test(root.localName))candidates.add(root);
+    }
+  }
+  if(!candidates.size)throw new Error('Keine ALKIS-Objekte gefunden. Bitte einen NAS-Bestandsauszug mit Flurstücken oder Gebäuden wählen.');
   const feats=[], byOid=new Map();
   const relStore={buchungsstelle:[],buchungsblatt:[],namensnummer:[],person:[],anschrift:[]};
   let minE=1e15,minN=1e15,maxE=-1e15,maxN=-1e15, geomCount=0;
@@ -1754,7 +1872,6 @@ function parseNAS(text){
     for(const rings of g.polys) for(const r of rings) f.rings.push(r);
     for(const l of g.lines) f.rings.push(l);
     // Bounding-Box / Vertizes
-    const allc=f.rings.concat(g.pts.map(p=>[p[0],p[1]]).map(a=>a));
     for(const r of f.rings) for(let i=0;i<r.length;i+=2){
       const e=r[i],n=r[i+1];
       if(e<minE)minE=e; if(n<minN)minN=n; if(e>maxE)maxE=e; if(n>maxN)maxN=n;
@@ -1863,7 +1980,7 @@ function loadNASText(text,fileName,axis=null){
     if(axis==='ne'||axis==='en')MAP.swapEN=axis==='ne';
     else if(F.mode)MAP.swapEN=false;
     let res=parseNAS(text);
-    if(F.mode&&!axis&&res.geoMeta.refs.size===1&&!res.geoMeta.missing){
+    if(F.mode&&!axis&&res.geoMeta.refs.size===1){
       const code=[...res.geoMeta.refs][0],declared=gnCrs(code);
       if(fieldCompatible(code)&&declared&&res.swap!==declared.ne){
         MAP.swapEN=declared.ne;$('swapEN').checked=MAP.swapEN;
@@ -1887,6 +2004,7 @@ function loadNASText(text,fileName,axis=null){
     const c={}; for(const k in MAP.byLayer) c[k]=MAP.byLayer[k].length;
     MAP.stats={total:res.feats.length,...c,dt:res.dt,file:fileName};
     F.nas={text,name:fileName,swap:res.swap,axis};
+    F.nasError='';
     if(F.mode){
       $('swapEN').checked=res.swap;
       F.layers.nas=true;$('fieldLayer_nas').checked=true;
@@ -1894,16 +2012,133 @@ function loadNASText(text,fileName,axis=null){
     }
     $('mapInfo').textContent=`${fileName}: ${res.feats.length} Objekte (FL ${c.flurstueck}, GEB ${c.gebaeude}, NUT ${c.nutzung}, PKT ${c.punkte}, TXT ${c.text}) · ${MAP.index.n.toLocaleString('de-DE')} Stützpunkte · ${nf(res.dt/1000,2)} s`;
     gnRefreshList();
-    toast('Karte geladen: '+res.feats.length+' Objekte in '+nf(res.dt/1000,2)+' s','ok',4200);
+    if(F.mode&&!fieldNasCode())toast('NAS eingelesen. Kartenbezug unter Ebenen prüfen.','warn',5500);
+    else toast('Karte geladen: '+res.feats.length+' Objekte in '+nf(res.dt/1000,2)+' s','ok',4200);
     pushHist(); status(); requestRender();
   }catch(err){
     MAP.swapEN=previousSwap;
     $('swapEN').checked=previousSwap;
-    console.error(err);toast('NAS-Import fehlgeschlagen: '+err.message,'err',6000);
+    reportNasError(err.message);
     return false;
   }
   return true;
 }
+const NAS_MAX_BYTES=128*1024*1024;
+let nasImportRevision=0;
+function reportNasError(message){
+  const detail='NAS-Import fehlgeschlagen: '+message;
+  F.nasError=detail;
+  fieldNasNotice();
+  toast(detail,'err',7000);
+}
+async function nasDecompress(bytes,format,maximum){
+  let inflater;
+  try{inflater=new DecompressionStream(format);}
+  catch{throw new Error('Der Browser kann dieses Archiv nicht entpacken. Bitte die NAS-, XML- oder GML-Datei vorher entpacken.');}
+  const reader=new Blob([bytes]).stream().pipeThrough(inflater).getReader();
+  const chunks=[];
+  let length=0;
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      length+=value.byteLength;
+      if(length>maximum){
+        await reader.cancel();
+        throw new Error('Die entpackte NAS-Datei ist größer als zulässig oder das Archiv ist beschädigt.');
+      }
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+function nasZipCrc(bytes){
+  let crc=-1;
+  for(const byte of bytes){
+    crc^=byte;
+    for(let i=0;i<8;i++)crc=(crc>>>1)^(crc&1?0xedb88320:0);
+  }
+  return (crc^-1)>>>0;
+}
+async function nasZipFile(bytes){
+  const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const valid=(offset,end)=>offset>=0&&end<=bytes.length&&offset<=end;
+  const broken=()=>new Error('Das ZIP-Archiv ist beschädigt oder verwendet ein nicht unterstütztes ZIP-Format.');
+  let end=bytes.length-22;
+  const limit=Math.max(0,end-65535);
+  for(;end>=limit;end--){
+    if(data.getUint32(end,true)===0x06054b50&&end+22+data.getUint16(end+20,true)===bytes.length)break;
+  }
+  if(end<limit||data.getUint32(end+4,true)!==0)throw broken();
+  const count=data.getUint16(end+10,true),start=data.getUint32(end+16,true);
+  const directoryEnd=start+data.getUint32(end+12,true);
+  if(count===65535||data.getUint16(end+8,true)!==count||!valid(start,directoryEnd)||directoryEnd>end)throw broken();
+  const choices=[];
+  let cursor=start;
+  for(let i=0;i<count;i++){
+    if(cursor+46>directoryEnd||data.getUint32(cursor,true)!==0x02014b50)throw broken();
+    const nameStart=cursor+46,nameEnd=nameStart+data.getUint16(cursor+28,true);
+    const next=nameEnd+data.getUint16(cursor+30,true)+data.getUint16(cursor+32,true);
+    if(next>directoryEnd)throw broken();
+    const name=new TextDecoder().decode(bytes.subarray(nameStart,nameEnd)).split(/[\\/]/).at(-1);
+    if(/\.(nas|xml|gml)(?:\.gz)?$/i.test(name)&&!/^(?:\._|.*metadat)/i.test(name)){
+      choices.push({name,flags:data.getUint16(cursor+8,true),method:data.getUint16(cursor+10,true),
+        crc:data.getUint32(cursor+16,true),size:data.getUint32(cursor+20,true),
+        length:data.getUint32(cursor+24,true),local:data.getUint32(cursor+42,true)});
+    }
+    cursor=next;
+  }
+  const nas=choices.filter(entry=>/\.nas(?:\.gz)?$/i.test(entry.name)), candidates=nas.length?nas:choices;
+  if(!candidates.length)throw new Error('Das ZIP enthält keine NAS-, XML- oder GML-Datei.');
+  if(candidates.length!==1)throw new Error('Das ZIP enthält mehrere mögliche NAS-Dateien. Bitte entpacken und den gewünschten Bestandsauszug einzeln laden.');
+  const {name,flags,method,crc,size,length,local}=candidates[0];
+  if(flags&1)throw new Error('Das ZIP ist verschlüsselt. Bitte zuerst entpacken.');
+  if(length>NAS_MAX_BYTES)throw new Error('Die NAS-Datei im ZIP ist größer als 128 MB.');
+  if(local+30>start||data.getUint32(local,true)!==0x04034b50)throw broken();
+  const offset=local+30+data.getUint16(local+26,true)+data.getUint16(local+28,true);
+  if(offset+size>start)throw broken();
+  const compressed=bytes.subarray(offset,offset+size);
+  if(method!==0&&method!==8)throw broken();
+  const content=method===0?compressed:await nasDecompress(compressed,'deflate-raw',length);
+  if(content.length!==length||nasZipCrc(content)!==crc)throw broken();
+  return {bytes:content,name};
+}
+function nasDecode(bytes){
+  if(bytes[0]===0xff&&bytes[1]===0xfe||bytes[0]===60&&bytes[1]===0)return new TextDecoder('utf-16le',{fatal:true}).decode(bytes);
+  if(bytes[0]===0xfe&&bytes[1]===0xff||bytes[0]===0&&bytes[1]===60)return new TextDecoder('utf-16be',{fatal:true}).decode(bytes);
+  const header=new TextDecoder().decode(bytes.subarray(0,512));
+  const encoding=/^\s*<\?xml\s[^?]*?\bencoding\s*=\s*["']([^"']+)["']/i.exec(header)?.[1]||'utf-8';
+  try{return new TextDecoder(encoding,{fatal:true}).decode(bytes);}
+  catch{throw new Error('XML-Zeichencodierung nicht lesbar. Bitte als UTF-8 exportieren.');}
+}
+async function importNasFile(file){
+  const revision=++nasImportRevision;
+  F.nasError='';fieldNasNotice();
+  toast('Lese '+file.name+' …','info',2500);
+  try{
+    const signature=new Uint8Array(await file.slice(0,4).arrayBuffer());
+    const zipped=/\.zip$/i.test(file.name)||signature[0]===80&&signature[1]===75;
+    const gzipped=/\.gz$/i.test(file.name)||signature[0]===31&&signature[1]===139;
+    if((zipped||gzipped)&&file.size>NAS_MAX_BYTES)
+      throw new Error('Das Archiv ist größer als 128 MB. Bitte einen kleineren Bestandsauszug laden.');
+    let bytes=new Uint8Array(await file.arrayBuffer()),name=file.name;
+    if(zipped)({bytes,name}=await nasZipFile(bytes));
+    if(/\.gz$/i.test(name)||bytes[0]===31&&bytes[1]===139){
+      bytes=await nasDecompress(bytes,'gzip',NAS_MAX_BYTES);name=name.replace(/\.gz$/i,'');
+    }
+    if(revision!==nasImportRevision)return false;
+    const imported=loadNASText(nasDecode(bytes),name);
+    if(F.mode&&(!imported||!fieldNasCode())&&!$('fieldLayersDialog').open)$('fieldLayers').click();
+    return imported;
+  }catch(error){
+    if(revision===nasImportRevision){
+      reportNasError(error.message);
+      if(F.mode&&!$('fieldLayersDialog').open)$('fieldLayers').click();
+    }
+    return false;
+  }
+}
+
 function readFile(file,cb){
   const fr=new FileReader();
   fr.onerror=()=>toast('Datei konnte nicht gelesen werden.','err');
@@ -2294,6 +2529,8 @@ function setTool(t){
   commitText();
   S.tool=t; [...document.querySelectorAll('.tool[data-tool]')].forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
   if(t!=='rw'){ S.chain=null; S.house=null; }
+  if(!rissActive()){RISS.ids=[];RISS.note='';}
+  rissSync();
   if(F.mode&&t==='select'){
     const group=$('toolbar').querySelector('[data-tool=select]')?.closest('details');
     if(group)group.open=true;
@@ -2369,10 +2606,11 @@ function fitView(){
 }
 /* Karte */
 $('btnMapImport').onclick=()=>$('fileMap').click();
-$('fileMap').onchange=e=>{ const f=e.target.files[0]; if(!f) return;
-  toast('Lese '+f.name+' ('+nf(f.size/1048576,1)+' MB) …','info',2500);
-  readFile(f,txt=>loadNASText(txt,f.name)); e.target.value=''; };
-$('btnMapClear').onclick=()=>{ F.nas=null; MAP.loaded=false; MAP.features=[]; MAP.index=null;
+$('fileMap').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(file)importNasFile(file);
+};
+$('btnMapClear').onclick=()=>{ ++nasImportRevision; F.nasError=''; F.nas=null; MAP.loaded=false; MAP.features=[]; MAP.index=null;
   MAP.byLayer={flurstueck:[],gebaeude:[],nutzung:[],punkte:[],text:[]}; $('mapInfo').textContent='Keine Karte geladen.';
   MAP.projectMap=null; MAP.gnKey=null; MAP.gnMeta=null; MAP.gnConfirmed=null;
   fieldNasNotice();
@@ -2473,9 +2711,9 @@ $('btnUndo').onclick=undo; $('btnRedo').onclick=redo;
 $('stage').addEventListener('drop',e=>{
   e.preventDefault(); const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(!f) return;
   const n=f.name.toLowerCase();
-  if(/\.(xml|gml|nas)$/.test(n)) readFile(f,t=>loadNASText(t,f.name));
+  if(/\.(xml|gml|nas|zip|gz)$/.test(n)) importNasFile(f);
   else if(/\.json$/.test(n)) readFile(f,t=>loadProject(t));
-  else toast('Dateityp nicht unterstützt (.xml/.gml/.nas/.json).','warn');
+  else toast('Dateityp nicht unterstützt. NAS, XML, GML, ZIP, GZ oder ein HWR-Projekt wählen.','warn');
 });
 
 /* Tastatur */
@@ -2676,7 +2914,7 @@ const GN_DREF='ETRS89/DREF91/2016';
 const GN_DATUMS=['ETRS89',GN_DREF,'WGS84'];
 function gnEpsg(value){
   const s=String(value||'').trim();
-  const adv=/^(?:urn:adv:crs:|https?:\/\/www\.adv-online\.de\/crs\/crs\.xml#)ETRS89_UTM(32|33)$/i.exec(s);
+  const adv=/^(?:(?:urn:adv:crs:|https?:\/\/(?:www\.)?adv-online\.de\/crs\/crs\.xml#)\s*)?ETRS89_UTM(32|33)$/i.exec(s);
   if(adv) return 25800+Number(adv[1]);
   const match=/^(?:EPSG\s*:\s*|urn:(?:x-)?ogc:def:crs:EPSG:[^:]*:|https?:\/\/www\.opengis\.net\/(?:def\/crs\/EPSG\/[^/]+\/|gml\/srs\/epsg\.xml#))?(\d+)$/i.exec(s);
   return match?Number(match[1]):null;
@@ -3265,7 +3503,7 @@ function mdNum(v){
   const n=Number(s.replace(',','.')); return Number.isFinite(n)?n:null;
 }
 function mdSplit(text,sep){
-  if(sep==='space') return text.split(/\r?\n/).filter(s=>s.trim()).map(s=>s.trim().split(/\s+/));
+  if(sep==='space') return text.split(/\r\n|[\r\n]/).filter(s=>s.trim()).map(s=>s.trim().split(/\s+/));
   const rows=[]; let row=[],cell='',quoted=false;
   for(let i=0;i<text.length;i++){
     const c=text[i];
@@ -3306,7 +3544,7 @@ function mdXml(text){
   return {fields,rows:records.map(o=>fields.map(k=>o[k]??''))};
 }
 function mdDetect(text){
-  const line=text.split(/\r?\n/).find(s=>s.trim())||'';
+  const line=text.split(/\r\n|[\r\n]/).find(s=>s.trim())||'';
   if(line.includes(';')) return ';';
   if(line.includes('\t')) return '\t';
   if(line.includes(',')){
@@ -3335,7 +3573,9 @@ function mdParse(){
       const rows=mdSplit(MD.fileText,sep);
       if(!rows.length) throw new Error('Die Datei enthält keine Daten.');
       const h=$('mdHeader').value;
-      const header=h==='yes'||(h==='auto'&&rows[0].some(f=>MD_KEYS.some(k=>mdFieldMatch(f,k))));
+      const first=rows[0],axes=['e','n'].every(key=>first.some(f=>mdFieldMatch(f,key))),
+        named=first.some(f=>mdFieldMatch(f,'name')),xy=['x','y'].every(key=>first.some(f=>mdNorm(f)===key));
+      const header=h==='yes'||h==='auto'&&(axes||named&&xy)&&first.filter(f=>mdNum(f)!==null).length<2;
       const count=rows.reduce((n,r)=>Math.max(n,r.length),0);
       if(count>100) throw new Error('Mehr als 100 Spalten. Trennzeichen prüfen.');
       MD.fields=Array.from({length:count},(_,i)=>header?(rows[0][i]||'Spalte '+(i+1)):'Spalte '+(i+1));
@@ -3343,14 +3583,19 @@ function mdParse(){
     }
     if(MD.rows.length>100000) throw new Error('Bitte maximal 100.000 Punkte pro Import verwenden.');
     const known=MD.fields.some(f=>MD_KEYS.some(k=>mdFieldMatch(f,k)));
+    const ambiguousXY=['x','y'].every(key=>MD.fields.some(f=>mdNorm(f)===key));
     for(const k of MD_KEYS) MD.mapping[k]=known?MD.fields.findIndex(f=>mdFieldMatch(f,k)):-1;
-    if(!known&&!xml&&MD.fields.length>=3){
+    if(!known&&!ambiguousXY&&!xml&&MD.fields.length>=3){
       // Vorschlag für P,N/E-Listen in der üblichen Reihenfolge P,E,N,Z.
       const example=MD.rows.slice(0,8);
-      const hasCode=MD.fields.length===5&&example.length&&example.every(row=>
-        Math.abs(mdNum(row[2])||0)>=90000&&Math.abs(mdNum(row[3])||0)>=1000000&&
-        Math.abs(mdNum(row[4])||0)<10000&&Math.abs(mdNum(row[1])||0)<90000);
-      Object.assign(MD.mapping,hasCode?{name:0,code:1,e:2,n:3,z:4}:{name:0,e:1,n:2,z:MD.fields.length>3?3:-1});
+      const projectedPair=(east,north)=>Math.abs(mdNum(east)||0)>=90000&&Math.abs(mdNum(north)||0)>=1000000;
+      const leading=example.filter(row=>projectedPair(row[2],row[3])&&Math.abs(mdNum(row[1])||0)<90000).length;
+      const ordinary=example.filter(row=>projectedPair(row[1],row[2])).length;
+      const hasCode=MD.fields.length===5&&leading>ordinary;
+      const trailingCode=MD.fields.length===5&&ordinary>leading&&example.some(row=>
+        projectedPair(row[1],row[2])&&(mdNum(row[3])!==null||!String(row[3]??'').trim()));
+      Object.assign(MD.mapping,hasCode?{name:0,code:1,e:2,n:3,z:4}:
+        {name:0,e:1,n:2,z:MD.fields.length>3?3:-1,...(trailingCode?{code:4}:{})});
     }
     mdMappingUI();mdPreview();
   }catch(e){$('mdInfo').textContent=e.message;}
@@ -3522,28 +3767,49 @@ function mdInit(){
       height:$('mdEditHeight').value.trim(),note:$('mdEditNote').value.trim()});
     MD.edit=null;$('mdEditBox').hidden=true;mdChange();
   };
-  $('btnMeasureImport').onclick=()=>{mdList();$('mdDialog').showModal();};
+  $('btnMeasureImport').onclick=()=>{mdList();$('mdShowMap').hidden=true;$('mdDialog').showModal();};
   $('mdClose').onclick=()=>{MD.edit=null;$('mdEditBox').hidden=true;$('mdDialog').close();};
+  let fileRevision=0;
+  let recentImported=[];
+  $('mdShowMap').onclick=()=>{
+    const bounds=fieldBounds(recentImported.map(fieldPoint).filter(Boolean));
+    if(!bounds)return;
+    $('mdDialog').close();F.layers.points=true;$('fieldLayer_points').checked=true;fieldFit(bounds);
+  };
   $('mdFile').onchange=async e=>{
     const f=e.target.files[0];if(!f)return;
+    const revision=++fileRevision;
+    recentImported=[];$('mdShowMap').hidden=true;
     MD.fileText='';MD.fileName=f.name;mdParse();
+    if(/\.dbx$/i.test(f.name)){
+      $('mdInfo').textContent='Für Leica DBX bitte zuerst in Captivate oder Infinity als Punktliste (ASCII/CSV) exportieren.';
+      return;
+    }
     try{
       if(f.size>30*1024*1024)throw new Error('Datei größer als 30 MB. Bitte aufteilen.');
-      const text=await f.text();
-      if(MD.fileName!==f.name)return;
+      const bytes=new Uint8Array(await f.arrayBuffer());
+      let text;
+      if(bytes[0]===0xff&&bytes[1]===0xfe)text=new TextDecoder('utf-16le').decode(bytes);
+      else if(bytes[0]===0xfe&&bytes[1]===0xff)text=new TextDecoder('utf-16be').decode(bytes);
+      else try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+      catch{text=new TextDecoder('windows-1252').decode(bytes);}
+      if(revision!==fileRevision)return;
       MD.fileText=text.replace(/^\uFEFF/,'');mdParse();
-    }catch(err){$('mdInfo').textContent='Datei nicht lesbar: '+err.message;}
+    }catch(err){if(revision===fileRevision)$('mdInfo').textContent='Datei nicht lesbar: '+err.message;}
   };
   $('mdSep').onchange=mdParse;$('mdHeader').onchange=mdParse;
   $('mdImport').onclick=()=>{
     if(!MD.valid.length)return;
     const crs=Number($('mdCrs').value)||null,height=$('mdHeight').value.trim();
-    for(const p of MD.valid) MD.points.push({...p,original:{...p,crs,height},id:mdUid(),crs,height,source:MD.fileName});
+    recentImported=MD.valid.map(p=>({...p,original:{...p,crs,height},id:mdUid(),crs,height,source:MD.fileName}));
+    for(const p of recentImported)MD.points.push(p);
     MD.valid=[];MD.selected=[];$('mdImport').disabled=true;
-    $('mdInfo').textContent='Import abgeschlossen. Für einen weiteren Import die Datei erneut auswählen.';
+    const placed=F.mode?recentImported.filter(fieldPoint).length:0;
+    $('mdInfo').textContent=recentImported.length+' Punkte gespeichert'+(F.mode?
+      ' · '+placed+' auf der Karte · '+(recentImported.length-placed)+' nur in der Liste.':'');
+    $('mdShowMap').hidden=!placed;
     $('mdFile').value='';MD.fileText='';mdChange();
-    toast('Messpunkte importiert.','ok');
-    if(F.mode)fieldFitPoints();
+    if(placed){F.layers.points=true;$('fieldLayer_points').checked=true;fieldFitPoints();}
   };
   $('mdConfirmMap').onclick=()=>{
     const code=Number($('mdMapCode').value), refs=MAP.gnMeta?.refs;
@@ -3799,12 +4065,13 @@ function fieldNasNotice(){
     const summary=MAP.stats?.file+' · '+MAP.features.length+' Objekte';
     const reason=fieldNasCode()?(F.layers.nas?'sichtbar · EPSG:'+code:'Ebene ausgeblendet'):
       refs?.size>1?'mehrere unterschiedliche Koordinatenbezüge':
-      !code?'Koordinatenbezug fehlt oder wird nicht erkannt':
+      !code?(refs?.size?'Koordinatenbezug nicht verwendbar ('+[...refs].join(', ')+') oder bei einzelnen Geometrien nicht angegeben':
+        'Koordinatenbezug fehlt. EPSG-Code laut Begleitunterlagen eintragen'):
       !fieldCompatible(code)?'EPSG:'+code+' passt nicht zur Kartenansicht in UTM 32N':
       'EPSG:'+code+' · Achsenfolge oder Zonenpräfix prüfen';
     message=summary+' · '+reason;
   }
-  status.textContent=message;
+  status.textContent=F.nasError?F.nasError+(MAP.loaded?' · Vorherige NAS bleibt geladen.':''):message;
   $('fieldNasEpsg').disabled=!MAP.gnMeta?.missing||refs?.size>1;
 }
 function fieldCenter(w,zoom=S.view.zoom){
@@ -3841,7 +4108,7 @@ function fieldGoNas(){
   if(!MAP.loaded){$('fileMap').click();return;}
   if(!fieldNasCode()){
     fieldNasNotice();
-    if(!$('fieldLayersDialog').open)$('fieldLayersDialog').showModal();
+    if(!$('fieldLayersDialog').open)$('fieldLayers').click();
     return;
   }
   F.layers.nas=true;$('fieldLayer_nas').checked=true;fieldNasNotice();
@@ -3882,6 +4149,8 @@ function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.c
 }
 function fieldLineResolved(object,lookup=MD.points){
   if(object.type!=='line'||!object.survey)return object;
+  if((S.drag?.mode==='move'&&S.sel.has(object.id))||
+     (S.drag?.mode==='handle'&&S.drag.obj===object))return object;
   const resolved={...object};
   for(const end of [1,2]){
     const id=object.survey[end];
@@ -4019,8 +4288,13 @@ function fieldPaint(){
   }
   ctx.restore();
   ctx.setTransform(DPR,0,0,DPR,0,0);fieldOverlay();
-  $('fieldRotate90').hidden=!F.layers.drawing||S.tool!=='select'||S.sel.size!==1;
+  const current=S.tool==='select'&&F.layers.drawing?rissSelected():null;
+  $('fieldEditActions').hidden=!current;
+  $('fieldRotate90').hidden=!current||!handlesFor(current).some(handle=>handle.kind==='rot');
+  $('rissMeasureOptions').hidden=!current?.rissMeasure;
+  if(current?.rissMeasure&&document.activeElement!==$('rissMeasureColor'))$('rissMeasureColor').value=current.color;
   if(F.layers.drawing)drawOverlays();
+  rissDraw();
 }
 const fieldGeo={message:'Standort noch nicht abgefragt.',help:'Fordere den Gerätestandort an. Wenn eine Freigabe nötig ist, fragt dein Browser nach.',permission:null,requesting:false,requestId:0};
 function fieldGeoBlock(){
@@ -4141,7 +4415,7 @@ function fieldSave(){
   if(S.editing)commitText();
   const data={v:2,objects:S.objects,page:S.page,grid:S.grid,style:S.style,gnss:gnProject(),
     measureData:mdProject(),map:MAP.loaded?mapProjectConfig():MAP.projectMap,
-    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,layers:F.layers,print:F.print,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
+    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,layers:F.layers,print:F.print,rissColor:RISS.color,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
   download(new Blob([JSON.stringify(data)],{type:'application/json'}),'HWR-Aussendienst_'+stamp()+'.json');
   toast('Neue Projektkopie gespeichert.','ok');
 }
@@ -4157,8 +4431,10 @@ function fieldOpenProject(raw,legacyLoad){
   if(!Array.isArray(data?.objects)){toast('Keine unterstützte HWR-Projektdatei.','err');return;}
   fieldStopFollow();
   const saved=data.field?.version===1?data.field:null;
+  RISS.color=/^#[0-9a-f]{6}$/i.test(saved?.rissColor||'')?saved.rissColor:'#c52222';
+  $('rissColor').value=RISS.color;
   fieldMode(saved?.mode===true);
-  F.nas=null;F.box=fieldValidRect(saved?.box)?saved.box:null;
+  F.nas=null;F.nasError='';F.box=fieldValidRect(saved?.box)?saved.box:null;
   F.location=null;F.onlineImage=null;F.requestKey='';++F.token;
   F.layers={online:true,nas:true,points:true,names:true,codes:true,drawing:true,...saved?.layers};
   if(saved?.print&&Object.hasOwn(PAGES,saved.print.format)&&Number.isInteger(saved.print.scale)&&saved.print.scale>0)
@@ -4194,7 +4470,9 @@ function fieldInit(){
   }
   $('fieldLayers').onclick=()=>{
     fieldNasNotice();$('fieldNasAxis').value=F.nas?.axis||'';
-    $('fieldNasEpsg').value=MD.mapConfirmed?.key===MAP.gnKey?MD.mapConfirmed.code:'';
+    const refs=MAP.gnMeta?.refs,declared=refs?.size===1?[...refs][0]:null;
+    const suggested=MAP.gnMeta?.missing&&fieldCompatible(declared)?declared:'';
+    $('fieldNasEpsg').value=MD.mapConfirmed?.key===MAP.gnKey?MD.mapConfirmed.code:suggested;
     $('fieldLayersDialog').showModal();
   };
   $('fieldLayersClose').onclick=()=>$('fieldLayersDialog').close();
@@ -4208,9 +4486,11 @@ function fieldInit(){
     if(!object)return;
     const origin=originOf(object);
     object.origin={...origin};object.rot=((object.rot||0)+Math.PI/2)%(2*Math.PI);
-    delete object.survey;
+    if(object.survey){delete object.survey;toast('Geänderte Linie ist jetzt freie Geometrie.','info');}
+    if(object.type==='line')rissSyncWall(object);
     pushHist();requestRender();
   };
+  $('fieldEditDone').onclick=()=>{S.sel.clear();setTool('hand');status();};
   $('fieldPoints').onclick=fieldFitPoints;
   $('fieldLocate').onclick=fieldLocate;
   $('fieldLocationOptions').onclick=fieldOpenLocation;
@@ -4288,6 +4568,7 @@ function fieldRefreshLinks(){
     const adjusted=fieldLineResolved(p);
     for(const key of ['x1','y1','x2','y2'])p[key]=adjusted[key];
   }
+  rissRefreshMeasures();
 }
 function fieldCancelPointer(event){
   if(!F.mode){onUp(event);return;}
@@ -4453,9 +4734,236 @@ async function fieldPrintExport(kind){
   finally{$('fpPdf').disabled=false;$('fpPng').disabled=false;}
 }
 
+const RISS={ids:[],note:'',color:'#c52222'};
+const RISS_TOOLS={
+  'riss-line':{label:'Punkte verbinden',minimum:2,hint:'Punkte in der gewünschten Reihenfolge antippen.'},
+  'riss-ring':{label:'Gebäudeumring',minimum:3,hint:'Gebäudeecken der Reihe nach antippen. Der letzte Punkt wird mit dem ersten verbunden.'},
+  'riss-chain':{label:'Maßkette',minimum:2,hint:'Startpunkt (0,00), Zwischenpunkte und Endpunkt der Kante antippen.'}
+};
+const rissActive=()=>F.mode&&Object.hasOwn(RISS_TOOLS,S.tool);
+const rissSelected=()=>selObjects().length===1?selObjects()[0]:null;
+const rissVector=(a,b)=>({x:b.x-a.x,y:b.y-a.y});
+const rissDot=(a,b)=>a.x*b.x+a.y*b.y;
+const rissMove=(p,d,length)=>({x:p.x+d.x*length,y:p.y+d.y*length});
+const rissDistance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
+function rissReadable(a){
+  return a>Math.PI/2?a-Math.PI:a<=-Math.PI/2?a+Math.PI:a;
+}
+function rissRingArea(vertices){
+  if(vertices.length<3||new Set(vertices.map(p=>p.x+'/'+p.y)).size!==vertices.length)return null;
+  const anchor=vertices[0],local=vertices.map(p=>rissVector(anchor,p)),epsilon=1e-8;
+  const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  const on=(a,b,c)=>Math.abs(cross(a,b,c))<epsilon&&
+    c.x>=Math.min(a.x,b.x)-epsilon&&c.x<=Math.max(a.x,b.x)+epsilon&&
+    c.y>=Math.min(a.y,b.y)-epsilon&&c.y<=Math.max(a.y,b.y)+epsilon;
+  const opposite=(a,b)=>a>epsilon&&b< -epsilon||b>epsilon&&a< -epsilon;
+  let twice=0;
+  for(let i=0;i<local.length;i++){
+    const a=local[i],b=local[(i+1)%local.length],previous=local[(i+local.length-1)%local.length];
+    if(on(a,b,previous)||on(previous,a,b))return null;
+    twice+=a.x*b.y-b.x*a.y;
+    for(let j=i+2;j<local.length;j++){
+      if(i===0&&j===local.length-1)continue;
+      const c=local[j],d=local[(j+1)%local.length];
+      if(on(a,b,c)||on(a,b,d)||on(c,d,a)||on(c,d,b)||
+        opposite(cross(a,b,c),cross(a,b,d))&&opposite(cross(c,d,a),cross(c,d,b)))return null;
+    }
+  }
+  return Math.abs(twice)>epsilon?twice/2:null;
+}
+function rissAxis(a,b){
+  const n=rissDistance(a,b);
+  if(n<.0001)return null;
+  const unit={x:(b.x-a.x)/n,y:(b.y-a.y)/n};
+  return {start:a,unit,length:n,normal:{x:-unit.y,y:unit.x},angle:Math.atan2(unit.y,unit.x)};
+}
+function rissStations(points){
+  const axis=rissAxis(points[0],points.at(-1));
+  if(!axis)return null;
+  const values=points.map(point=>rissDot(rissVector(points[0],point),axis.unit));
+  if(values.some((value,i)=>i>0&&value<=values[i-1]+.0001))return null;
+  return {axis,values};
+}
+function rissLine(a,b,color,ids=null){
+  const o={id:nid(),type:'line',x1:a.x,y1:a.y,x2:b.x,y2:b.y,rot:0,color,width:.45,alpha:1,dash:'solid'};
+  if(ids)o.survey={1:ids[0],2:ids[1]};
+  return o;
+}
+function rissFormat(distance){return nf(distance/FIELD_UNITS,2)+' m';}
+function rissText(base,anchor,value,angle,color,ref,underline='none'){
+  const o={id:nid(),type:'text',x:anchor.x,y:anchor.y,origin:{...anchor},rot:angle,text:rissFormat(value),
+    size:3,color,underline,rissMeasure:{base:{...base},...ref}};
+  o.x-=textMetrics(o).w/2;
+  return o;
+}
+function rissBuild(ids,vertices,type,color){
+  if(type==='riss-chain'){
+    const chain=rissStations(vertices);
+    if(!chain)throw Error('Die Punkte folgen nicht vom Start- zum Endpunkt. Wähle sie der Reihe nach entlang der Kante.');
+    const {axis,values}=chain,start=vertices[0],offset=8;
+    const chainStart=rissMove(start,axis.normal,offset);
+    const objects=[rissLine(chainStart,rissMove(chainStart,axis.unit,axis.length),color)];
+    values.forEach((value,i)=>{
+      const base=rissMove(start,axis.unit,value),tick=rissMove(base,axis.normal,offset);
+      objects.push(rissLine(rissMove(tick,axis.normal,-1.3),rissMove(tick,axis.normal,1.3),color));
+      objects.push(rissText(base,rissMove(base,axis.normal,offset+4),value,0,color,
+        {kind:'chain',ids:[ids[0],ids.at(-1),ids[i]]},i===values.length-1?'double':'none'));
+    });
+    return objects;
+  }
+  const closed=type==='riss-ring',area=closed?rissRingArea(vertices):null;
+  if(closed&&area===null)throw Error('Der Umring überschneidet sich oder hat keine Fläche. Prüfe die Reihenfolge der Ecken.');
+  const objects=[];
+  for(let i=0;i<vertices.length-(closed?0:1);i++){
+    const j=(i+1)%vertices.length,a=vertices[i],b=vertices[j],axis=rissAxis(a,b);
+    if(!axis)throw Error('Zwei aufeinanderfolgende Messpunkte liegen an derselben Stelle.');
+    const wall=rissLine(a,b,color,[ids[i],ids[j]]);
+    objects.push(wall);
+    const base=rissMove(a,axis.unit,axis.length/2);
+    const anchor=rissMove(base,axis.normal,closed?-Math.sign(area)*4.5:4.5);
+    objects.push(rissText(base,anchor,axis.length,rissReadable(axis.angle),color,
+      {kind:'wall',ids:[ids[i],ids[j]],wallId:wall.id,angle:axis.angle}));
+  }
+  return objects;
+}
+function rissWallAxis(wall){
+  const g=originOf(wall),rot=wall.rot||0;
+  const a=rotPt({x:wall.x1,y:wall.y1},g,rot),b=rotPt({x:wall.x2,y:wall.y2},g,rot);
+  return rissAxis(a,b);
+}
+function rissUpdateLabel(object,axis,distance){
+  const ref=object.rissMeasure,base=rissMove(axis.start,axis.unit,ref.kind==='wall'?distance/2:distance);
+  const oldWidth=textMetrics(object).w,g=originOf(object);
+  const deltaAngle=ref.kind==='wall'&&Number.isFinite(ref.angle)?
+    Math.atan2(Math.sin(axis.angle-ref.angle),Math.cos(axis.angle-ref.angle)):0;
+  const anchor=rotPt(g,ref.base,deltaAngle);
+  const next={x:anchor.x+base.x-ref.base.x,y:anchor.y+base.y-ref.base.y};
+  object.text=rissFormat(distance);
+  object.x+=next.x-g.x+(oldWidth-textMetrics(object).w)/2;object.y+=next.y-g.y;
+  object.origin=next;object.rot=(object.rot||0)+deltaAngle;
+  ref.base=base;ref.angle=axis.angle;
+}
+function rissSyncWall(wall){
+  const axis=rissWallAxis(wall);
+  if(!axis)return;
+  for(const label of S.objects)if(label.rissMeasure?.wallId===wall.id)rissUpdateLabel(label,axis,axis.length);
+}
+function rissRefreshMeasures(){
+  const points=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const walls=new Map(S.objects.filter(o=>o.type==='line').map(o=>[o.id,o]));
+  const paired=new Map();
+  for(const wall of walls.values())if(wall.survey)paired.set(JSON.stringify([wall.survey[1],wall.survey[2]]),wall);
+  for(const object of S.objects){
+    const ref=object.rissMeasure;
+    if(!ref)continue;
+    if(ref.kind==='wall'){
+      const wall=ref.wallId?walls.get(ref.wallId):paired.get(JSON.stringify(ref.ids));
+      if(wall){
+        ref.wallId=wall.id;
+        const axis=rissWallAxis(wall);
+        if(axis)rissUpdateLabel(object,axis,axis.length);
+        continue;
+      }
+      if(ref.wallId)continue;
+    }
+    const [a,b,p]=ref.ids.map(id=>points.get(id)),axis=a&&b&&rissAxis(a,b);
+    if(!axis||ref.kind==='chain'&&!p)continue;
+    rissUpdateLabel(object,axis,ref.kind==='wall'?axis.length:rissDot(rissVector(a,p),axis.unit));
+  }
+}
+function rissFlip(){
+  const object=rissSelected(),ref=object?.rissMeasure;
+  if(!ref||!object.origin)return;
+  const lookup=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const wall=ref.wallId&&S.objects.find(item=>item.id===ref.wallId);
+  const [a,b]=ref.ids.map(id=>lookup.get(id));
+  const axis=ref.wallId?(wall&&rissWallAxis(wall)):(a&&b&&rissAxis(a,b));
+  if(!axis){toast('Die zugehörige Messkante ist nicht mehr verfügbar.','warn');return;}
+  const gap=rissDot(rissVector(ref.base,object.origin),axis.normal);
+  const offset=rissMove({x:0,y:0},axis.normal,-2*gap);
+  object.x+=offset.x;object.y+=offset.y;object.origin=rissMove(object.origin,axis.normal,-2*gap);
+  pushHist();requestRender();
+}
+function rissStart(type){
+  if(!F.mode)return;
+  if(!MD.points.some(fieldPoint)){
+    if($('rissMenu').open)$('rissMenu').close();
+    toast('Importiere zuerst Messpunkte mit passendem Koordinatenbezug.','warn');return;
+  }
+  if($('rissMenu').open)$('rissMenu').close();
+  F.layers.points=true;$('fieldLayer_points').checked=true;
+  RISS.ids=[];RISS.note='';S.sel.clear();
+  setTool(type);rissSync();
+}
+function rissPick(point){
+  const nearest=layoutSnap(point,19/K());
+  if(!nearest?.pointId){
+    RISS.note='Kein Messpunkt getroffen. Zoome näher heran oder tippe auf das Punktsymbol.';
+  }else if(RISS.ids.includes(nearest.pointId)){
+    RISS.note='Punkt ist schon gewählt. Zum Korrigieren „Letzten Punkt lösen“ nutzen.';
+  }else{
+    RISS.ids.push(nearest.pointId);RISS.note='';
+  }
+  rissSync();requestRender();
+}
+function rissFinish(){
+  const tool=RISS_TOOLS[S.tool];
+  if(!tool||RISS.ids.length<tool.minimum)return;
+  const points=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const vertices=RISS.ids.map(id=>points.get(id));
+  try{
+    if(vertices.some(p=>!p))throw Error('Mindestens ein gewählter Messpunkt ist nicht mehr verfügbar.');
+    const objects=rissBuild(RISS.ids,vertices,S.tool,RISS.color);
+    S.objects.push(...objects);RISS.ids=[];RISS.note='';
+    S.sel.clear();setTool('select');pushHist();status();requestRender();
+    toast('Riss und Maße angelegt. Maßtext antippen, um ihn zu verschieben oder zu drehen.','ok');
+  }catch(error){RISS.note=error.message;rissSync();}
+}
+function rissSync(){
+  const bar=$('rissBar'),tool=RISS_TOOLS[S.tool];
+  bar.hidden=!rissActive();
+  if(bar.hidden)return;
+  $('rissCount').textContent=tool.label+' · '+RISS.ids.length+' Punkte';
+  $('rissHint').textContent=RISS.note||tool.hint;
+  $('rissFinish').disabled=RISS.ids.length<tool.minimum;
+  $('rissPop').disabled=RISS.ids.length===0;
+}
+function rissDraw(){
+  if(!rissActive()||!RISS.ids.length)return;
+  const lookup=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const coords=RISS.ids.map(id=>lookup.get(id)).filter(Boolean).map(p=>w2s(p.x,p.y));
+  if(!coords.length)return;
+  ctx.save();
+  ctx.strokeStyle=RISS.color;ctx.lineWidth=2;ctx.setLineDash([6,3]);
+  ctx.beginPath();ctx.moveTo(coords[0].x,coords[0].y);
+  for(const p of coords.slice(1))ctx.lineTo(p.x,p.y);
+  if(S.tool==='riss-ring'&&coords.length>2)ctx.closePath();
+  ctx.stroke();ctx.setLineDash([]);ctx.font='12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  coords.forEach((p,i)=>{
+    ctx.beginPath();ctx.arc(p.x,p.y-13,8,0,Math.PI*2);
+    ctx.fillStyle=RISS.color;ctx.fill();ctx.fillStyle='#fff';ctx.fillText(String(i+1),p.x,p.y-13);
+  });
+  ctx.restore();
+}
+function rissInit(){
+  $('rissMenuOpen').onclick=()=>$('rissMenu').showModal();
+  $('rissMenuClose').onclick=()=>$('rissMenu').close();
+  for(const button of $('rissMenu').querySelectorAll('[data-riss-tool]'))button.onclick=()=>rissStart(button.dataset.rissTool);
+  $('rissColor').oninput=e=>{RISS.color=e.target.value;requestRender();};
+  $('rissPop').onclick=()=>{RISS.ids.pop();RISS.note='';rissSync();requestRender();};
+  $('rissCancel').onclick=()=>{RISS.ids=[];RISS.note='';setTool('hand');};
+  $('rissFinish').onclick=rissFinish;
+  $('rissFlip').onclick=rissFlip;
+  $('rissMeasureColor').onchange=e=>{
+    const object=rissSelected();
+    if(object?.rissMeasure){object.color=e.target.value;pushHist();requestRender();}
+  };
+}
+
 init();
 fieldInit();
 fieldGroupTools();
+rissInit();
 window.addEventListener('beforeunload',()=>{ /* keine Listener-Leaks: Seite wird entladen */ });
 </script>
 </body>

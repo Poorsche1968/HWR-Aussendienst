@@ -14,7 +14,7 @@
 ## Auftrag bearbeiten
 
 - **Messdaten importieren** öffnet die Vorschau. Spalten und Koordinatenbezug prüfen, dann gültige Punkte importieren.
-- **NAS laden** öffnet die Katasterdatei. **Zu NAS** blendet eine passend verortete NAS ein und springt zu ihrer Ausdehnung. Unter **Ebenen** stehen Quelle und Status. Dort kannst du benötigte Angaben zu Bezugssystem und Achsenfolge aus den NAS-Unterlagen übernehmen.
+- **NAS laden** öffnet NAS-, XML- und GML-Dateien sowie GZIP-Dateien und ZIP-Archive mit genau einem passenden Datensatz. Bei mehreren NAS-/XML-Dateien im Archiv entpacke es und wähle den gewünschten Bestandsauszug einzeln. Für Archive und daraus entpackte NAS-Dateien gilt eine Grenze von 128 MiB. Ist die Dekompression im Browser nicht verfügbar, entpacke das Archiv vor dem Laden. **Zu NAS** blendet eine passend verortete NAS ein und springt zu ihrer Ausdehnung. Unter **Ebenen** stehen Quelle und Status. Dort kannst du benötigte Angaben zu Bezugssystem und Achsenfolge aus den NAS-Unterlagen übernehmen.
 - Unter **Ebenen** lassen sich **Punktnamen** und **Punktcodes** getrennt anzeigen. Die Druckvorschau hat eigene Schalter dafür.
 - Nach dem Zeichnen einer Linie oder eines Rechtecks ist das Objekt ausgewählt. Ziehe es zum Verschieben. Greife den runden **↻**-Griff zum freien Drehen, oder tippe auf **90° drehen**. Zum späteren Bearbeiten tippe das Objekt erneut an.
 - **Zu Messpunkten** passt den Kartenausschnitt an die platzierten Punkte an. Mit **Ansicht → Flurstücks-Info** lassen sich auch Messpunkte antippen.
@@ -22,6 +22,14 @@
 - Auf dem iPad zeichnet der Apple Pencil, solange **Mit Finger zeichnen** ausgeschaltet ist. Mit gesetztem Häkchen kann auch ein Finger zeichnen. Zwei Finger bewegen und zoomen die Karte. Am Computer funktionieren Maus und Trackpad.
 - **Drucken** öffnet die Blattvorschau. Ziehe die Vorschau, um den Druckausschnitt zu verschieben. Der Maßstab ändert den sichtbaren Kartenausschnitt bei festem Blattformat.
 - **Projekt sichern** lädt eine neue HWR-Außendienst-Projektdatei herunter. Geladene NAS-Rohdaten werden dabei in die Datei eingebettet. Bitte berücksichtige das vor dem Weitergeben einer Projektkopie.
+
+## Fortführungsriss
+
+1. Lade NAS und Messpunkte zum selben Auftrag. Bestätige den Koordinatenbezug und springe mit **Zu Messpunkten** oder **Zu NAS** zum Arbeitsbereich.
+2. Wähle **Riss** und dann **Punkte verbinden**, **Gebäudeumring** oder **Maßkette**. Tippe die Punkte in der gewünschten Reihenfolge an und schließe mit **Übernehmen** ab. Beim Gebäudeumring schließt die App die letzte Wand selbst.
+3. Wandmaße stehen außen am Umring. Eine Maßkette beginnt bei 0,00 m und summiert die Abstände entlang der Achse vom ersten zum letzten Punkt. Das letzte Maß ist doppelt unterstrichen. Alle Maßwerte haben zwei Nachkommastellen und beziehen sich auf die ebenen Projektkoordinaten.
+4. Über **Riss → Maßfarbe** änderst du Rot als Vorgabe. Ein Maß kannst du später auswählen, ziehen, über den Drehgriff drehen und mit **Maßseite wechseln** auf die Gegenseite setzen.
+5. Lade aus Captivate einen Punktexport als ASC, TXT oder CSV. Für einen DBX-Job wird zunächst ein solcher Export benötigt.
 
 ## Koordinaten und Quellen
 
@@ -34,6 +42,14 @@ Die Onlinekarte nutzt den offenen ALKIS-WMS des LGLN für Niedersachsen. Im Kart
 - Quellenvermerke: https://www.lgln.niedersachsen.de/AGNB/-97401.html
 
 ## Prüfung dieser Fassung
+
+Der NAS-Import wurde mit amtlichen AFIS-Testdaten des LGLN und einer ALKIS-Stichprobe aus dem LGLN-NBA-Testbestand geprüft. Der lokale Test hat ZIP/GZIP, alte GML-Koordinatenschreibweise, Navigation, ungültige Archive sowie fehlende und abweichende Koordinatenbezüge abgedeckt. Bei fehlendem Bezug öffnet die App **Ebenen**. Dort den EPSG-Code laut Begleitunterlagen eintragen und **Bezug anwenden und zur NAS** wählen. Ein iPad-Test und die Prüfung mit einer Auftragsdatei des Nutzers stehen aus.
+
+Quelle für die Testdaten: https://lgln-geodaten.niedersachsen.de/startseite/informationen_und_links/testdaten_ubersichten/testdaten/testdaten-51644.html
+
+## Prüfungen früherer Fassungen
+
+In dieser Riss-Testfassung wurden sieben reale ASC-Zeilen und künstliche NAS- und Gebäudedaten verwendet. Der automatisierte Test prüfte Umring, Wandmaße, Maßkette, Bearbeitung, PDF-Erzeugung und das Wiederöffnen. Ein gemeinsamer Praxistest mit NAS und Messpunkten desselben Auftrags steht aus. Die folgenden Prüfungen stammen aus der vorherigen Fassung.
 
 Die Startansicht wurde im ChatGPT-Browser auf einem Mac geöffnet. Der Browser-Dateitest wurde durch einen Verbindungsabbruch unterbrochen. Der lokale technische Test prüfte CSV-Daten, die NAS-Verarbeitung mit XML-Testdaten, Abweisung einer abweichenden UTM-Zone, Punktfang, Projekt-Speichern und Wiederöffnen, alte Blattansicht und die Meldung bei verweigerter Standortfreigabe. Die ausgelesene Vektorstrecke im PDF beträgt im Test 20 mm für 10 m bei 1:500. Der offizielle WMS lieferte im Netzwerktest ein PNG mit CORS-Freigabe. iPad/Safari, Apple Pencil sowie Chrome und Edge auf Windows wurden nicht am Gerät geprüft.
 
