@@ -23,6 +23,12 @@
 - **Drucken** öffnet die Blattvorschau. Ziehe die Vorschau, um den Druckausschnitt zu verschieben. Der Maßstab ändert den sichtbaren Kartenausschnitt bei festem Blattformat.
 - **Projekt sichern** lädt eine neue HWR-Außendienst-Projektdatei herunter. Geladene NAS-Rohdaten werden dabei in die Datei eingebettet. Bitte berücksichtige das vor dem Weitergeben einer Projektkopie.
 
+## LGLN-Auftrags-Info öffnen
+
+Über **NAS / Auftrags-Info laden** lässt sich auch die Datei mit der Endung `.info.json` öffnen. Die App liest `ANTRAGSGEBIET`, `BBOX` und `BBOX_AP`. In **Ebenen** den Koordinatenbezug laut Begleitunterlagen wählen und **Bezug bestätigen und anzeigen** drücken. Die Flächen sind einzeln schaltbar. Über **Zum Auftragsgebiet** gelangst du erneut zum Ausschnitt. Die App speichert im Projekt nur diese Flächen, den bestätigten Bezug und die Sichtbarkeit aus der Info-Datei.
+
+Die Info-Datei beschreibt das Gebiet der Bestellung. Für Flurstücke und Gebäude die separat gelieferte NAS-/XML-/GML-Datei über denselben Import öffnen oder **Online-Liegenschaftskarte Niedersachsen** einschalten. Ein ZIP mit einer NAS und einer Info-Datei wird als NAS geladen. Soll auch der Auftragsumring erscheinen, öffne die Info-Datei anschließend einzeln. Der Umring dient zur Orientierung im Lageplan.
+
 ## Fortführungsriss
 
 1. Lade NAS und Messpunkte zum selben Auftrag. Bestätige den Koordinatenbezug und springe mit **Zu Messpunkten** oder **Zu NAS** zum Arbeitsbereich.
@@ -42,6 +48,9 @@ Die Onlinekarte nutzt den offenen ALKIS-WMS des LGLN für Niedersachsen. Im Kart
 - Quellenvermerke: https://www.lgln.niedersachsen.de/AGNB/-97401.html
 
 ## Prüfung dieser Fassung
+
+Der Import wurde mit einer echten LGLN-Auftrags-Info geprüft. Der lokale Test deckt die drei Flächen, das Bestätigen und Ablehnen der Achsenfolge, die Kartenposition und das Speichern und Wiederöffnen ab. Die Prüfung umfasst auch eine beschädigte Info-Datei und einen ZIP-Import mit einer einzelnen Info-Datei.
+
 
 Der NAS-Import wurde mit amtlichen AFIS-Testdaten des LGLN und einer ALKIS-Stichprobe aus dem LGLN-NBA-Testbestand geprüft. Der lokale Test hat ZIP/GZIP, alte GML-Koordinatenschreibweise, Navigation, ungültige Archive sowie fehlende und abweichende Koordinatenbezüge abgedeckt. Bei fehlendem Bezug öffnet die App **Ebenen**. Dort den EPSG-Code laut Begleitunterlagen eintragen und **Bezug anwenden und zur NAS** wählen. Ein iPad-Test und die Prüfung mit einer Auftragsdatei des Nutzers stehen aus.
 

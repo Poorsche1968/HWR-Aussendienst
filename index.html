@@ -228,8 +228,9 @@ body:not(.field-legacy) #side:not(.open){display:none}
     <div id="toolbar"></div>
     <div id="stage">
 <div id="fieldHud" aria-label="Kartenwerkzeuge">
-  <button class="btn" id="fieldAddNas">NAS laden</button>
+  <button class="btn" id="fieldAddNas">NAS / Auftrags-Info laden</button>
   <button class="btn" id="fieldGoNas">Zu NAS</button>
+  <button class="btn" id="fieldGoOrder" hidden>Zum Auftragsgebiet</button>
   <button class="btn" id="fieldLayers">Ebenen</button>
   <button class="btn" id="fieldLocate">Mein Standort</button>
   <button class="btn" id="fieldPoints">Zu Messpunkten</button>
@@ -457,7 +458,24 @@ body:not(.field-legacy) #side:not(.open){display:none}
     </label>
     <button class="btn" id="fieldNasApply" type="button">Bezug anwenden und zur NAS</button>
   </div>
-  <div class="row"><button class="btn" id="fieldLayersNas">NAS laden</button><button class="btn" id="fieldLayersGoNas">Zu NAS</button><button class="btn" id="fieldBoxClear">Plotbox entfernen</button></div>
+  <fieldset id="fieldOrderPanel" hidden>
+    <legend>Auftrags-Info (.info.json)</legend>
+    <p id="fieldOrderStatus" role="status"></p>
+    <label>Koordinatenbezug<select id="fieldOrderCrs">
+      <option value="">Bitte laut Unterlagen wählen</option>
+      <option value="25832">EPSG:25832 · ETRS89 / UTM 32N · Ost / Nord</option>
+      <option value="3044">EPSG:3044 · ETRS89 / UTM 32N · Nord / Ost</option>
+      <option value="4647">EPSG:4647 · UTM 32N mit Zonenpräfix · Ost / Nord</option>
+      <option value="5652">EPSG:5652 · UTM 32N mit Zonenpräfix · Nord / Ost</option>
+    </select></label>
+    <button class="btn" id="fieldOrderApply" type="button">Bezug bestätigen und anzeigen</button>
+    <label><input id="fieldOrder_ANTRAGSGEBIET" type="checkbox"> Antragsgebiet</label>
+    <label><input id="fieldOrder_BBOX" type="checkbox"> Lieferbereich</label>
+    <label><input id="fieldOrder_BBOX_AP" type="checkbox"> AP-Bereich</label>
+    <div class="row"><button class="btn" id="fieldOrderShow" type="button">Zum Auftragsgebiet</button>
+    <button class="btn" id="fieldOrderClear" type="button">Auftrags-Info entfernen</button></div>
+  </fieldset>
+  <div class="row"><button class="btn" id="fieldLayersNas">NAS / Auftrags-Info laden</button><button class="btn" id="fieldLayersGoNas">Zu NAS</button><button class="btn" id="fieldBoxClear">Plotbox entfernen</button></div>
   <button class="btn" id="fieldLayerLocationOptions" type="button">Standort-Einstellungen</button>
 </dialog>
 <dialog id="fieldInspect" class="field-dialog" aria-label="Messpunkt">
@@ -566,7 +584,7 @@ body:not(.field-legacy) #side:not(.open){display:none}
   </div>
 </dialog>
 
-<input type="file" id="fileMap" accept=".xml,.gml,.nas,.zip,.gz,text/xml,application/zip,application/gzip" style="display:none">
+<input type="file" id="fileMap" accept=".xml,.gml,.nas,.zip,.gz,.json,text/xml,application/zip,application/gzip,application/json" style="display:none">
 <input type="file" id="fileProj" accept=".json,application/json" style="display:none">
 <script src="vendor/jspdf.umd.min.js"></script>
 <script src="vendor/proj4.js"></script>
@@ -2081,15 +2099,17 @@ async function nasZipFile(bytes){
     const next=nameEnd+data.getUint16(cursor+30,true)+data.getUint16(cursor+32,true);
     if(next>directoryEnd)throw broken();
     const name=new TextDecoder().decode(bytes.subarray(nameStart,nameEnd)).split(/[\\/]/).at(-1);
-    if(/\.(nas|xml|gml)(?:\.gz)?$/i.test(name)&&!/^(?:\._|.*metadat)/i.test(name)){
+    if(/(?:\.(nas|xml|gml)|\.info\.json)(?:\.gz)?$/i.test(name)&&!/^(?:\._|.*metadat)/i.test(name)){
       choices.push({name,flags:data.getUint16(cursor+8,true),method:data.getUint16(cursor+10,true),
         crc:data.getUint32(cursor+16,true),size:data.getUint32(cursor+20,true),
         length:data.getUint32(cursor+24,true),local:data.getUint32(cursor+42,true)});
     }
     cursor=next;
   }
-  const nas=choices.filter(entry=>/\.nas(?:\.gz)?$/i.test(entry.name)), candidates=nas.length?nas:choices;
-  if(!candidates.length)throw new Error('Das ZIP enthält keine NAS-, XML- oder GML-Datei.');
+  const files=choices.filter(entry=>!/\.info\.json(?:\.gz)?$/i.test(entry.name));
+  const nas=files.filter(entry=>/\.nas(?:\.gz)?$/i.test(entry.name));
+  const candidates=nas.length?nas:files.length?files:choices;
+  if(!candidates.length)throw new Error('Das ZIP enthält keine NAS-, XML-, GML- oder Auftrags-Info-Datei.');
   if(candidates.length!==1)throw new Error('Das ZIP enthält mehrere mögliche NAS-Dateien. Bitte entpacken und den gewünschten Bestandsauszug einzeln laden.');
   const {name,flags,method,crc,size,length,local}=candidates[0];
   if(flags&1)throw new Error('Das ZIP ist verschlüsselt. Bitte zuerst entpacken.');
@@ -2127,6 +2147,10 @@ async function importNasFile(file){
       bytes=await nasDecompress(bytes,'gzip',NAS_MAX_BYTES);name=name.replace(/\.gz$/i,'');
     }
     if(revision!==nasImportRevision)return false;
+    if(/\.json$/i.test(name)){
+      if(bytes.length>5*1024*1024)throw new Error('Die Auftrags-Info ist größer als 5 MB.');
+      return orderImport(nasDecode(bytes));
+    }
     const imported=loadNASText(nasDecode(bytes),name);
     if(F.mode&&(!imported||!fieldNasCode())&&!$('fieldLayersDialog').open)$('fieldLayers').click();
     return imported;
@@ -2711,7 +2735,7 @@ $('btnUndo').onclick=undo; $('btnRedo').onclick=redo;
 $('stage').addEventListener('drop',e=>{
   e.preventDefault(); const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(!f) return;
   const n=f.name.toLowerCase();
-  if(/\.(xml|gml|nas|zip|gz)$/.test(n)) importNasFile(f);
+  if(/\.(xml|gml|nas|zip|gz)$/.test(n)||/\.info\.json$/.test(n)) importNasFile(f);
   else if(/\.json$/.test(n)) readFile(f,t=>loadProject(t));
   else toast('Dateityp nicht unterstützt. NAS, XML, GML, ZIP, GZ oder ein HWR-Projekt wählen.','warn');
 });
@@ -4035,7 +4059,7 @@ const FIELD_ORIGIN={e:500000,n:5800000};
 const FIELD_UNITS=2; // HWR-Zeicheneinheiten je UTM-Meter, Basisskala 1:500
 const FIELD_UTM='+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs';
 const FIELD_WMS='https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wms';
-const F={mode:true,box:null,drag:null,draft:null,nas:null,layers:{online:true,nas:true,points:true,names:true,codes:true,drawing:true},
+const F={mode:true,box:null,drag:null,draft:null,nas:null,order:null,layers:{online:true,nas:true,points:true,names:true,codes:true,drawing:true},
   print:{format:'A4',orient:'landscape',scale:500,center:null,online:false,nas:true,points:true,names:true,codes:true,drawing:true},
   location:null,watch:null,onlineImage:null,timer:null,token:0,requestKey:'',fieldStateBackup:null};
 function fieldWorld(e,n){return {x:(e-FIELD_ORIGIN.e)*FIELD_UNITS,y:(FIELD_ORIGIN.n-n)*FIELD_UNITS};}
@@ -4048,6 +4072,141 @@ function fieldPoint(p){
   if(e<90000||e>910000||p.n<0||p.n>10000000)return null;
   return fieldWorld(e,p.n);
 }
+const ORDER_AREAS={
+  ANTRAGSGEBIET:{title:'Antragsgebiet',color:'#b45309',fill:'#f59e0b26',dash:[]},
+  BBOX:{title:'Lieferbereich',color:'#2563a6',fill:null,dash:[7,4]},
+  BBOX_AP:{title:'AP-Bereich',color:'#6746a3',fill:null,dash:[2,4]}
+};
+function orderCoordinate(value){
+  if(typeof value==='number')return Number.isFinite(value)?value:null;
+  if(typeof value!=='string')return null;
+  const text=value.trim();
+  return /^[-+]?\d+(?:[.,]\d+)?$/.test(text)?Number(text.replace(',','.')):null;
+}
+function orderRegions(regions){
+  const valid={};
+  for(const key of Object.keys(ORDER_AREAS)){
+    const rings=regions?.[key];
+    if(!Array.isArray(rings)||!rings.length)continue;
+    const clean=[];
+    for(const ring of rings){
+      if(!Array.isArray(ring)||ring.length<3||ring.length>25000)break;
+      const coords=ring.map(pair=>Array.isArray(pair)&&pair.length===2?pair.map(orderCoordinate):null);
+      if(coords.some(pair=>!pair||pair.some(v=>!Number.isFinite(v))))break;
+      const x0=coords[0][0],y0=coords[0][1],last=coords.at(-1);
+      if(x0!==last[0]||y0!==last[1])coords.push([x0,y0]);
+      const twiceArea=coords.slice(1).reduce((area,[x,y],i)=>area+(coords[i][0]-x0)*(y-y0)-(coords[i][1]-y0)*(x-x0),0);
+      if(!Number.isFinite(twiceArea)||Math.abs(twiceArea)<1e-8)break;
+      clean.push(coords);
+    }
+    if(clean.length===rings.length)valid[key]=clean;
+  }
+  return valid;
+}
+function orderWorld(regions,code){
+  const crs=gnCrs(code);
+  if(!fieldCompatible(code)||!crs)return null;
+  const placed={};
+  for(const [key,rings] of Object.entries(regions)){
+    placed[key]=rings.map(ring=>ring.map(([a,b])=>fieldPoint({e:crs.ne?b:a,n:crs.ne?a:b,crs:code})));
+    if(placed[key].some(ring=>ring.includes(null)))return null;
+  }
+  return placed;
+}
+function orderRestore(saved){
+  const regions=orderRegions(saved?.regions);
+  if(!Object.keys(regions).length)return null;
+  const world=orderWorld(regions,saved?.code);
+  return {regions,world,code:world?saved.code:null,visible:{
+    ANTRAGSGEBIET:saved?.visible?.ANTRAGSGEBIET!==false,
+    BBOX:saved?.visible?.BBOX===true,BBOX_AP:saved?.visible?.BBOX_AP===true}};
+}
+function orderSync(){
+  const order=F.order;
+  $('fieldGoOrder').hidden=!F.mode||!order;
+  $('fieldOrderPanel').hidden=!order;
+  if(!order)return;
+  $('fieldOrderStatus').textContent=order.world?
+    'Auftragsbereiche · EPSG:'+order.code+' · Für Flurstücke und Gebäude zusätzlich NAS oder Online-ALKIS verwenden.':
+    'Auftragsbereiche erkannt. In der Datei steht kein Kartenbezug. Bitte den EPSG-Code laut Begleitunterlagen wählen.';
+  $('fieldOrderCrs').value=order.code?String(order.code):'';
+  $('fieldOrderShow').disabled=!order.world;
+  for(const key of Object.keys(ORDER_AREAS)){
+    const input=$('fieldOrder_'+key);
+    input.checked=!!order.visible[key];
+    input.disabled=!order.world||!order.world[key];
+  }
+}
+function orderImport(text){
+  if(!F.mode)throw new Error('Die Auftrags-Info kann in der Kartenansicht geöffnet werden. Bitte zunächst ein Außendienst-Projekt öffnen.');
+  let document;
+  try{document=JSON.parse(text);}
+  catch{throw new Error('Die Auftrags-Info enthält kein gültiges JSON.');}
+  const polygons={};
+  for(const key of Object.keys(ORDER_AREAS)){
+    const feature=document?.[key];
+    if(feature?.type==='Feature'&&feature.geometry?.type==='Polygon')polygons[key]=feature.geometry.coordinates;
+  }
+  const order=orderRestore({regions:polygons,visible:{ANTRAGSGEBIET:true,BBOX:!polygons.ANTRAGSGEBIET&&!!polygons.BBOX,
+    BBOX_AP:!polygons.ANTRAGSGEBIET&&!polygons.BBOX}});
+  if(!order)throw new Error('Keine gültigen Flächen für ANTRAGSGEBIET, BBOX oder BBOX_AP gefunden.');
+  F.order=order;
+  if(!$('fieldLayersDialog').open)$('fieldLayers').click();
+  else orderSync();
+  requestRender();
+  return true;
+}
+function orderGo(){
+  const order=F.order;
+  if(!order?.world){
+    if(!$('fieldLayersDialog').open)$('fieldLayers').click();
+    return;
+  }
+  const key=Object.keys(ORDER_AREAS).find(key=>order.world[key]&&order.visible[key])||Object.keys(order.world)[0];
+  order.visible[key]=true;
+  orderSync();
+  if($('fieldLayersDialog').open)$('fieldLayersDialog').close();
+  fieldFit(fieldBounds(order.world[key][0]));
+}
+function orderDraw(context,pixelsPerUnit){
+  const order=F.order;
+  if(!order?.world)return;
+  context.save();
+  for(const key of ['BBOX_AP','BBOX','ANTRAGSGEBIET']){
+    const rings=order.world[key];
+    if(!rings||!order.visible[key])continue;
+    const {color,fill,dash}=ORDER_AREAS[key];
+    context.beginPath();
+    for(const [first,...rest] of rings){
+      context.moveTo(first.x,first.y);
+      for(const point of rest)context.lineTo(point.x,point.y);
+      context.closePath();
+    }
+    if(fill){context.fillStyle=fill;context.fill('evenodd');}
+    context.strokeStyle=color;context.lineWidth=2/pixelsPerUnit;
+    context.setLineDash(dash.map(value=>value/pixelsPerUnit));context.stroke();
+  }
+  context.restore();
+}
+function orderInit(){
+  for(const key of Object.keys(ORDER_AREAS))$('fieldOrder_'+key).onchange=e=>{
+    if(F.order?.world?.[key])F.order.visible[key]=e.target.checked;
+    requestRender();
+  };
+  $('fieldGoOrder').onclick=orderGo;
+  $('fieldOrderShow').onclick=orderGo;
+  $('fieldOrderApply').onclick=()=>{
+    if(!F.order)return;
+    const code=Number($('fieldOrderCrs').value), world=orderWorld(F.order.regions,code);
+    if(!world){
+      $('fieldOrderStatus').textContent=code?'Die Koordinaten passen nicht zum gewählten Bezug. Bitte die Begleitunterlagen prüfen.':'Bitte den Bezug der Auftrags-Info wählen.';
+      return;
+    }
+    F.order.code=code; F.order.world=world; orderGo();
+  };
+  $('fieldOrderClear').onclick=()=>{F.order=null;orderSync();requestRender();};
+}
+
 function fieldNasCode(){const code=mdMapCode();return fieldCompatible(code)&&mdMapUsable(code)?code:null;}
 function fieldAlignNas(){
   const code=fieldNasCode();
@@ -4281,6 +4440,7 @@ function fieldPaint(){
     drawMapLayer(ctx,false);
     drawMapLabels(ctx,{mode:'screen',labels:true});
   }
+  orderDraw(ctx,k);
   gnDraw(ctx,fieldLayer(),true);
   if(F.layers.drawing){
     for(const o of S.objects)drawObj(ctx,fieldLineResolved(o),{mode:'screen'});
@@ -4413,9 +4573,10 @@ function fieldFollow(){
 }
 function fieldSave(){
   if(S.editing)commitText();
+  const order=F.order?{regions:F.order.regions,code:F.order.code,visible:F.order.visible}:null;
   const data={v:2,objects:S.objects,page:S.page,grid:S.grid,style:S.style,gnss:gnProject(),
     measureData:mdProject(),map:MAP.loaded?mapProjectConfig():MAP.projectMap,
-    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,layers:F.layers,print:F.print,rissColor:RISS.color,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
+    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,order,layers:F.layers,print:F.print,rissColor:RISS.color,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
   download(new Blob([JSON.stringify(data)],{type:'application/json'}),'HWR-Aussendienst_'+stamp()+'.json');
   toast('Neue Projektkopie gespeichert.','ok');
 }
@@ -4434,7 +4595,7 @@ function fieldOpenProject(raw,legacyLoad){
   RISS.color=/^#[0-9a-f]{6}$/i.test(saved?.rissColor||'')?saved.rissColor:'#c52222';
   $('rissColor').value=RISS.color;
   fieldMode(saved?.mode===true);
-  F.nas=null;F.nasError='';F.box=fieldValidRect(saved?.box)?saved.box:null;
+  F.nas=null;F.nasError='';F.order=orderRestore(saved?.order);F.box=fieldValidRect(saved?.box)?saved.box:null;
   F.location=null;F.onlineImage=null;F.requestKey='';++F.token;
   F.layers={online:true,nas:true,points:true,names:true,codes:true,drawing:true,...saved?.layers};
   if(saved?.print&&Object.hasOwn(PAGES,saved.print.format)&&Number.isInteger(saved.print.scale)&&saved.print.scale>0)
@@ -4447,7 +4608,7 @@ function fieldOpenProject(raw,legacyLoad){
     loadNASText(saved.nas.text,saved.nas.name||'Projekt-NAS',saved.nas.axis||null);
     F.layers.nas=saved.layers?.nas!==false;
   }
-  fieldSyncLayers();
+  fieldSyncLayers();orderSync();
   setTool(F.mode?'hand':'select');
   if(F.mode&&saved?.view?.center&&Number.isFinite(saved.view.zoom))fieldCenter(saved.view.center,saved.view.zoom);
   else if(F.mode)fieldStart();
@@ -4459,6 +4620,7 @@ function fieldSyncLayers(){
   fieldNasNotice();
 }
 function fieldInit(){
+  orderInit();
   $('fieldPrintChoices').innerHTML=fieldPrintChoices();
   for(const key of Object.keys(F.layers)){
     $('fieldLayer_'+key).onchange=e=>{
@@ -4469,7 +4631,7 @@ function fieldInit(){
     };
   }
   $('fieldLayers').onclick=()=>{
-    fieldNasNotice();$('fieldNasAxis').value=F.nas?.axis||'';
+    fieldNasNotice();orderSync();$('fieldNasAxis').value=F.nas?.axis||'';
     const refs=MAP.gnMeta?.refs,declared=refs?.size===1?[...refs][0]:null;
     const suggested=MAP.gnMeta?.missing&&fieldCompatible(declared)?declared:'';
     $('fieldNasEpsg').value=MD.mapConfirmed?.key===MAP.gnKey?MD.mapConfirmed.code:suggested;
