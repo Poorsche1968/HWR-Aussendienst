@@ -1,6 +1,13 @@
 # HWR Außendienst
 
 
+
+## Hintergrundkarte auswählen
+
+Öffne **Ebenen → Hintergrundkarte** und wähle **Online-Liegenschaftskarte Niedersachsen**, **OpenStreetMap** oder **OpenTopoMap**. **Online-Hintergrund anzeigen** blendet diese Karte aus oder wieder ein. NAS, Messpunkte und Zeichnungen haben weiterhin eigene Schalter. Die Auswahl wird in der Projektdatei gespeichert.
+
+OpenStreetMap und OpenTopoMap werden für die Ansicht online geladen. Die Quellenangaben stehen direkt auf der Karte. Optionaler Online-Hintergrund im PDF/PNG bleibt Online-ALKIS. Die neuen Karten sind für die Orientierung im Lageplan vorgesehen.
+
 ## Kartenoberfläche ausprobieren
 
 - Öffne **Karte → Beispiel starten** in einem leeren Außendienst-Projekt. Tippe die vier Eckpunkte in der Reihenfolge **1 → 2 → 3 → 4** an und wähle **Übernehmen**.

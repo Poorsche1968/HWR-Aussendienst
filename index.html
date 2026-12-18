@@ -316,6 +316,10 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
 
 .field-legacy #fieldImportMenu #fieldAddNas,.field-legacy #fieldMapMenu{display:none!important}
 .field-legacy .workspace-menu>div{background:var(--panel2);border-color:var(--line)}
+#fieldBasemapCredits{position:absolute;right:10px;top:10px;z-index:5;max-width:calc(100% - 85px);border-radius:5px;
+  padding:4px 7px;background:var(--surface,#fff);color:var(--ink,#172724);font-size:11px;text-align:right}
+#fieldBasemapCredits a{color:inherit;text-underline-offset:2px}
+.field-legacy #fieldBasemapCredits{display:none}
 </style>
 </head>
 <body>
@@ -368,6 +372,7 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
     <button id="rissFinish" class="btn on" type="button">Übernehmen</button>
     <button id="rissCancel" class="btn" type="button">Abbrechen</button></div>
 </div>
+<div id="fieldBasemapCredits" aria-label="Kartenquellen" hidden></div>
 <div id="fieldStatus"><span id="fieldOnlineStatus"></span><span id="fieldLocationStatus" role="status"></span></div>
 
       <canvas id="cv"></canvas>
@@ -561,7 +566,12 @@ body.field-dark:not(.field-legacy) :is(dialog,#side) :is(input:not([type=color])
 </dialog>
 <dialog id="fieldLayersDialog" class="field-dialog" aria-label="Kartenebenen">
   <div class="field-dialog-head"><strong>Kartenebenen</strong><button class="btn" id="fieldLayersClose">Schließen</button></div>
-  <label><input id="fieldLayer_online" type="checkbox"> Online-Liegenschaftskarte Niedersachsen</label>
+  <label><input id="fieldLayer_online" type="checkbox"> Online-Hintergrund anzeigen</label>
+  <label>Hintergrundkarte <select id="fieldBasemap">
+    <option value="alkis">Online-Liegenschaftskarte Niedersachsen (ALKIS)</option>
+    <option value="osm">OpenStreetMap</option>
+    <option value="topo">OpenTopoMap</option>
+  </select></label>
   <label><input id="fieldLayer_nas" type="checkbox"> NAS / ALKIS aus dem Auftrag</label>
   <label><input id="fieldLayer_points" type="checkbox"> Messpunkte und Messlinien</label>
   <label><input id="fieldLayer_names" type="checkbox"> Punktnamen</label>
@@ -4199,7 +4209,7 @@ const FIELD_ORIGIN={e:500000,n:5800000};
 const FIELD_UNITS=2; // HWR-Zeicheneinheiten je UTM-Meter, Basisskala 1:500
 const FIELD_UTM='+proj=utm +zone=32 +ellps=GRS80 +units=m +no_defs';
 const FIELD_WMS='https://opendata.lgln.niedersachsen.de/doorman/noauth/alkis_wms';
-const F={mode:true,box:null,drag:null,draft:null,nas:null,order:null,layers:{online:true,nas:true,points:true,names:true,codes:true,drawing:true},
+const F={mode:true,basemap:'alkis',basemapTiles:[],box:null,drag:null,draft:null,nas:null,order:null,layers:{online:true,nas:true,points:true,names:true,codes:true,drawing:true},
   print:{format:'A4',orient:'landscape',scale:500,center:null,online:false,nas:true,points:true,names:true,codes:true,drawing:true},
   location:null,watch:null,onlineImage:null,timer:null,token:0,requestKey:'',fieldStateBackup:null};
 function fieldWorld(e,n){return {x:(e-FIELD_ORIGIN.e)*FIELD_UNITS,y:(FIELD_ORIGIN.n-n)*FIELD_UNITS};}
@@ -4540,6 +4550,148 @@ function fieldReadImage(url){
     image.src=url;
   });
 }
+const FIELD_BASEMAPS={
+  alkis:{name:'Online-ALKIS Niedersachsen'},
+  osm:{name:'OpenStreetMap',maxZoom:19,url:'https://tile.openstreetmap.org/',
+    copyright:[['© OpenStreetMap-Mitwirkende','https://www.openstreetmap.org/copyright']]},
+  topo:{name:'OpenTopoMap',maxZoom:17,url:'https://a.tile.opentopomap.org/',
+    copyright:[['© OpenStreetMap-Mitwirkende','https://www.openstreetmap.org/copyright'],
+      ['SRTM','https://www.earthdata.nasa.gov/data/instruments/srtm'],
+      ['© OpenTopoMap (CC BY-SA)','https://opentopomap.org/about']]}
+};
+const MERCATOR_HALF=20037508.342789244;
+const tileCache=new Map();
+function fieldBasemapSource(value){
+  return Object.hasOwn(FIELD_BASEMAPS,value)?value:'alkis';
+}
+function fieldBasemapNotice(){
+  const source=FIELD_BASEMAPS[F.basemap],credits=$('fieldBasemapCredits');
+  $('fieldBasemap').value=F.basemap;
+  $('fieldBasemap').disabled=!F.layers.online;
+  $('fieldOnlineStatus').textContent=F.layers.online?source.name+' lädt.':'Online-Hintergrund ausgeblendet';
+  credits.replaceChildren();
+  credits.hidden=!F.layers.online||!source.copyright;
+  if(credits.hidden)return;
+  for(const [index,[label,url]] of source.copyright.entries()){
+    if(index){
+      const separator=document.createElement('span');
+      separator.textContent=' · ';
+      credits.append(separator);
+    }
+    const a=document.createElement('a');
+    a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+    credits.append(a);
+  }
+}
+function fieldBasemapReset(){
+  F.onlineImage=null;F.basemapTiles=[];F.requestKey='';++F.token;clearTimeout(F.timer);
+}
+function basemapTilePlan(box,width,height,provider){
+  const toMercator=proj4(FIELD_UTM,'EPSG:3857');
+  const limits=[];
+  for(const dy of [0,.5,1])for(const dx of [0,.5,1]){
+    const p=fieldGrid({x:box.x+dx*box.w,y:box.y+dy*box.h});
+    limits.push(toMercator.forward([p.e,p.n]));
+  }
+  if(limits.some(p=>!p.every(Number.isFinite)))return [];
+  const east=limits.map(p=>p[0]),north=limits.map(p=>p[1]),world=2*MERCATOR_HALF;
+  const left=Math.max(-MERCATOR_HALF,Math.min(...east)),right=Math.min(MERCATOR_HALF,Math.max(...east));
+  const top=Math.min(MERCATOR_HALF,Math.max(...north)),bottom=Math.max(-MERCATOR_HALF,Math.min(...north));
+  if(right<=left||top<=bottom)return [];
+  const metersPerPixel=Math.max((right-left)/Math.max(1,width),(top-bottom)/Math.max(1,height));
+  let z=clamp(Math.round(Math.log2(world/(256*metersPerPixel))),0,provider.maxZoom);
+  let minX,maxX,minY,maxY;
+  do{
+    const ends=(coordinate)=>clamp(Math.floor(coordinate/world*2**z),0,2**z-1);
+    minX=ends(left+MERCATOR_HALF);maxX=ends(right+MERCATOR_HALF);
+    minY=ends(MERCATOR_HALF-top);maxY=ends(MERCATOR_HALF-bottom);
+    if((maxX-minX+1)*(maxY-minY+1)<=32||z===0)break;
+    z--;
+  }while(z>=0);
+  const tiles=[];
+  for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++)tiles.push({z,x,y,url:provider.url+z+'/'+x+'/'+y+'.png'});
+  return tiles;
+}
+function basemapTileMesh({x,y,z}){
+  const toGrid=proj4('EPSG:3857',FIELD_UTM);
+  const span=2*MERCATOR_HALF/2**z;
+  const divisions=z>=15?1:z>=11?3:6;
+  const project=(u,v)=>{
+    const coords=toGrid.forward([(x+u)*span-MERCATOR_HALF,MERCATOR_HALF-(y+v)*span]);
+    return fieldWorld(...coords);
+  };
+  const corners=Array.from({length:divisions+1},(_,row)=>
+    Array.from({length:divisions+1},(_,column)=>project(column/divisions,row/divisions)));
+  const mesh=[];
+  for(let row=0;row<divisions;row++)for(let column=0;column<divisions;column++){
+    const u=column/divisions,v=row/divisions;
+    const a=corners[row][column],b=corners[row][column+1],c=corners[row+1][column],d=corners[row+1][column+1];
+    if(![a,b,c,d].every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))continue;
+    mesh.push({a,b,c,d,u,v,step:1/divisions});
+  }
+  return mesh;
+}
+function basemapDrawTriangle(ctx,image,a,b,c,x,y,step){
+  const ax=(b.x-a.x)/step,ay=(b.y-a.y)/step;
+  const bx=(c.x-a.x)/step,by=(c.y-a.y)/step;
+  ctx.save();
+  ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();ctx.clip();
+  ctx.transform(ax,ay,bx,by,a.x-ax*x-bx*y,a.y-ay*x-by*y);
+  ctx.drawImage(image,0,0,1,1);
+  ctx.restore();
+}
+function basemapDrawTiles(ctx,tiles){
+  for(const {image,mesh} of tiles){
+    for(const {a,b,c,d,u,v,step} of mesh){
+      basemapDrawTriangle(ctx,image,a,b,c,u,v,step);
+      basemapDrawTriangle(ctx,image,d,c,b,u+step,v+step,-step);
+    }
+  }
+}
+function basemapReadTile(tile){
+  const cached=tileCache.get(tile.url);
+  if(cached){
+    tileCache.delete(tile.url);tileCache.set(tile.url,cached);
+    return cached;
+  }
+  const promise=new Promise(resolve=>{
+    const image=new Image();
+    const finish=value=>{clearTimeout(timer);image.onload=image.onerror=null;resolve(value);};
+    const timer=setTimeout(()=>{finish(null);image.removeAttribute('src');},12000);
+    image.onload=()=>finish({...tile,image,mesh:basemapTileMesh(tile)});
+    image.onerror=()=>finish(null);
+    image.src=tile.url;
+  });
+  tileCache.set(tile.url,promise);
+  promise.then(result=>{if(!result&&tileCache.get(tile.url)===promise)tileCache.delete(tile.url);});
+  if(tileCache.size>96)tileCache.delete(tileCache.keys().next().value);
+  return promise;
+}
+function fieldMonitorTiles(){
+  const source=FIELD_BASEMAPS[F.basemap],box=fieldRect(s2w(0,0),s2w(CW,CH));
+  let plan=[];
+  try{plan=basemapTilePlan(box,CW,CH,source);}catch{}
+  const key=F.basemap+'|'+plan.map(tile=>tile.url).join(',');
+  if(F.requestKey===key)return;
+  F.requestKey=key;
+  const token=++F.token;
+  clearTimeout(F.timer);
+  if(!plan.length){
+    F.basemapTiles=[];
+    $('fieldOnlineStatus').textContent='Kein darstellbarer Ausschnitt für '+source.name+'.';
+    return;
+  }
+  $('fieldOnlineStatus').textContent=source.name+' lädt.';
+  F.timer=setTimeout(async()=>{
+    const loaded=(await Promise.all(plan.map(basemapReadTile))).filter(Boolean);
+    if(token!==F.token)return;
+    F.basemapTiles=loaded;
+    $('fieldOnlineStatus').textContent=loaded.length===plan.length?'':
+      loaded.length?source.name+' teilweise geladen.':source.name+' konnte nicht geladen werden.';
+    requestRender();
+  },180);
+}
+
 function fieldMonitorWms(){
   if(!F.mode||!F.layers.online)return;
   const a=s2w(0,0),b=s2w(CW,CH);
@@ -4572,15 +4724,22 @@ function fieldMonitorWms(){
   },180);
 }
 function fieldPaint(){
-  fieldMonitorWms();
+  if(F.layers.online){
+    if(F.basemap==='alkis')fieldMonitorWms();
+    else fieldMonitorTiles();
+  }
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.clearRect(0,0,CW,CH);ctx.fillStyle=fieldTheme('#edf2eb','#111d1d');ctx.fillRect(0,0,CW,CH);
   ctx.save();
   const k=K();
   ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);
-  if(F.layers.online&&F.onlineImage){
-    const {image,box}=F.onlineImage;
-    ctx.save();ctx.globalAlpha=fieldTheme(1,.70);ctx.drawImage(image,box.x,box.y,box.w,box.h);ctx.restore();
+  if(F.layers.online){
+    ctx.save();ctx.globalAlpha=fieldTheme(1,.70);
+    if(F.basemap==='alkis'&&F.onlineImage){
+      const {image,box}=F.onlineImage;
+      ctx.drawImage(image,box.x,box.y,box.w,box.h);
+    }else if(F.basemap!=='alkis')basemapDrawTiles(ctx,F.basemapTiles);
+    ctx.restore();
   }
   if(F.layers.nas&&fieldNasCode()){
     drawMapLayer(ctx,false);
@@ -4723,7 +4882,7 @@ function fieldSave(){
   const order=F.order?{regions:F.order.regions,code:F.order.code,visible:F.order.visible}:null;
   const data={v:2,objects:S.objects,page:S.page,grid:S.grid,style:S.style,gnss:gnProject(),
     measureData:mdProject(),map:MAP.loaded?mapProjectConfig():MAP.projectMap,
-    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,order,layers:F.layers,print:F.print,rissColor:RISS.color,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
+    field:{version:1,mode:F.mode,box:F.box,nas:F.nas,order,layers:F.layers,basemap:F.basemap,print:F.print,rissColor:RISS.color,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}}};
   download(new Blob([JSON.stringify(data)],{type:'application/json'}),'HWR-Aussendienst_'+stamp()+'.json');
   toast('Neue Projektkopie gespeichert.','ok');
 }
@@ -4743,7 +4902,7 @@ function fieldOpenProject(raw,legacyLoad){
   $('rissColor').value=RISS.color;
   fieldMode(saved?.mode===true);
   F.nas=null;F.nasError='';F.order=orderRestore(saved?.order);F.box=fieldValidRect(saved?.box)?saved.box:null;
-  F.location=null;F.onlineImage=null;F.requestKey='';++F.token;
+  F.location=null;F.basemap=fieldBasemapSource(saved?.basemap);fieldBasemapReset();
   F.layers={online:true,nas:true,points:true,names:true,codes:true,drawing:true,...saved?.layers};
   if(saved?.print&&Object.hasOwn(PAGES,saved.print.format)&&Number.isInteger(saved.print.scale)&&saved.print.scale>0)
     F.print={codes:true,...saved.print,center:[saved.print.center?.x,saved.print.center?.y].every(Number.isFinite)?saved.print.center:null};
@@ -4764,7 +4923,7 @@ function fieldOpenProject(raw,legacyLoad){
 }
 function fieldSyncLayers(){
   for(const key of Object.keys(F.layers))$('fieldLayer_'+key).checked=!!F.layers[key];
-  $('fieldOnlineStatus').textContent=F.layers.online?'Online-ALKIS · Kartenausschnitt wird geladen':'Online-ALKIS ausgeblendet';
+  fieldBasemapNotice();
   fieldNasNotice();
 }
 function fieldInit(){
@@ -4773,11 +4932,15 @@ function fieldInit(){
   for(const key of Object.keys(F.layers)){
     $('fieldLayer_'+key).onchange=e=>{
       F.layers[key]=e.target.checked;
-      if(key==='online'){F.onlineImage=null;F.requestKey='';clearTimeout(F.timer);++F.token;fieldSyncLayers();}
+      if(key==='online'){fieldBasemapReset();fieldSyncLayers();}
       if(key==='nas')fieldNasNotice();
       requestRender();
     };
   }
+  $('fieldBasemap').onchange=e=>{
+    F.basemap=fieldBasemapSource(e.target.value);
+    fieldBasemapReset();fieldBasemapNotice();requestRender();
+  };
   $('fieldLayers').onclick=()=>{
     fieldNasNotice();orderSync();$('fieldNasAxis').value=F.nas?.axis||'';
     const refs=MAP.gnMeta?.refs,declared=refs?.size===1?[...refs][0]:null;
@@ -4901,7 +5064,7 @@ function fieldPrintGeometry(p){
 let fieldPreviewRequest={key:'',image:null,timer:null,error:false};
 function fieldPrintChoices(){
   return ['online','nas','points','names','codes','drawing'].map(key=>{
-    const names={online:'Online-ALKIS',nas:'NAS / ALKIS',points:'Messpunkte und Linien',names:'Punktnamen',codes:'Punktcodes',drawing:'HWR-Zeichnung'};
+    const names={online:'Online-ALKIS (Druck)',nas:'NAS / ALKIS',points:'Messpunkte und Linien',names:'Punktnamen',codes:'Punktcodes',drawing:'HWR-Zeichnung'};
     return '<label><input type="checkbox" id="fp_'+key+'"> '+names[key]+'</label>';
   }).join('');
 }
@@ -5322,7 +5485,7 @@ function fieldDemo(){
     feature('AX_Flurstueck','demo-b',13,[[18,14],[31,14],[31,-13],[18,-13],[18,14]])+
     feature('AX_Gebaeude','demo-c',null,[[21,6],[28,6],[28,-4],[21,-4],[21,6]])+'</gml:FeatureCollection>';
   if(!loadNASText(xml,'Beispielkarte · künstliche Daten'))return false;
-  F.layers.online=false;F.onlineImage=null;clearTimeout(F.timer);++F.token;
+  F.layers.online=false;fieldBasemapReset();
   F.layers.points=true;F.layers.names=true;F.layers.codes=false;
   MD.points=[[-6,4],[6,4],[6,-4],[-6,-4]].map(([x,y],i)=>({
     id:'hwr-demo-'+i,e:e+x,n:n+y,crs:25832,z:null,name:String(i+1),code:'',source:'Beispiel · künstliche Messpunkte'
