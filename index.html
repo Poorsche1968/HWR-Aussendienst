@@ -473,6 +473,7 @@ body:not(.field-legacy) #side:not(.open){display:none}
     <label><input id="fieldOrder_BBOX" type="checkbox"> Lieferbereich</label>
     <label><input id="fieldOrder_BBOX_AP" type="checkbox"> AP-Bereich</label>
     <div class="row"><button class="btn" id="fieldOrderShow" type="button">Zum Auftragsgebiet</button>
+    <button class="btn" id="fieldOrderNas" type="button">Zugehörige NAS-Datei laden</button>
     <button class="btn" id="fieldOrderClear" type="button">Auftrags-Info entfernen</button></div>
   </fieldset>
   <div class="row"><button class="btn" id="fieldLayersNas">NAS / Auftrags-Info laden</button><button class="btn" id="fieldLayersGoNas">Zu NAS</button><button class="btn" id="fieldBoxClear">Plotbox entfernen</button></div>
@@ -910,10 +911,12 @@ function drawMapLabels(c,opt){
   if(!MAP.loaded||!MAP.labelOn) return;
   if(!opt.labels) return;
   const screen = opt.mode==='screen';
-  const kPxPerMm = screen? K() : opt.pxPerMm;
+  const kPxPerMm = opt.pxPerMm??K();
+  const m=mmPerMeter();
   const baseFL = clamp(MAP.labelMm,1,6), basePO = clamp(MAP.labelMm*0.8,1,6);
   const minMm = screen? 7/kPxPerMm : 0;                  // Mindestlesbarkeit nur am Bildschirm
-  const pg=pageSize();
+  const mmViewport=(screen&&F.mode)?{x:-S.view.ox/K(),y:-S.view.oy/K(),w:CW/K(),h:CH/K()}:null;
+  const page=opt.bounds??mmViewport??{x:0,y:0,...pageSize()};
   const occ=new Set(), cellMM=3.2;
   let drawn=0, suppressed=0;
   const cand=[];
@@ -926,13 +929,13 @@ function drawMapLabels(c,opt){
   for(const L of cand){
     const f=L.f; if(!f.anchor) continue;
     const w=map2w(f.anchor[0],f.anchor[1]);
-    if(w.x<-20||w.y<-20||w.x>pg.w+20||w.y>pg.h+20) continue;
+    if(w.x<page.x-20||w.y<page.y-20||w.x>page.x+page.w+20||w.y>page.y+page.h+20)continue;
     c.save(); c.translate(w.x,w.y); c.scale(0.1,0.1);
     c.font='600 '+(L.mm*10)+'px system-ui,-apple-system,sans-serif';
     const tw=c.measureText(L.txt).width/10, th=L.mm;
     // Deklutterung: Objektgröße auf dem Blatt
     if(f.bbox){
-      const bw=(f.bbox[2]-f.bbox[0])*mmPerMeter(), bh=(f.bbox[3]-f.bbox[1])*mmPerMeter();
+      const bw=(f.bbox[2]-f.bbox[0])*m, bh=(f.bbox[3]-f.bbox[1])*m;
       if((bw<tw*1.6||bh<th*2) && !MAP.labelAlways){ c.restore(); suppressed++; continue; }
     }
     // Kollisionsraster
@@ -1795,11 +1798,11 @@ function coordsFrom(el,swap,meta){
     el.localName==='pos'?text.split(/\s+/).length:srsDim(el);
   const raw=legacy&&text.includes(coordinateSeparator)?tuples.flatMap(tuple=>tuple.split(coordinateSeparator)):
     text.split(/\s+/);
-  if(![2,3].includes(dim)||raw.length%dim)return [];
+  if(![2,3].includes(dim))return [];
   const out=[];
   for(let i=0;i+dim-1<raw.length;i+=dim){
     const a=Number(raw[i].replace(decimal,'.')),b=Number(raw[i+1].replace(decimal,'.'));
-    if(!raw[i].trim()||!raw[i+1].trim()||!Number.isFinite(a)||!Number.isFinite(b))return [];
+    if(!raw[i].trim()||!raw[i+1].trim()||!Number.isFinite(a)||!Number.isFinite(b))continue;
     const e=swap?b:a, n=swap?a:b;
     const L=out.length;
     if(L>=2&&Math.abs(out[L-2]-e)<1e-6&&Math.abs(out[L-1]-n)<1e-6) continue; // Dubletten
@@ -1852,15 +1855,18 @@ function parseNAS(text){
   const doc=new DOMParser().parseFromString(text,'application/xml');
   const perr=doc.getElementsByTagName('parsererror');
   if(perr.length) throw new Error('Die Datei ist kein gültiges XML.');
-  const swap=MAP.swapEN, geoMeta=gnNasCrs(doc);
-  const featureTags=['member','featureMember','featureMembers','Insert'];
+  const swap=MAP.swapEN, geoMeta={refs:new Set(),missing:false,scope:new WeakMap()};
   const candidates=new Set();
-  for(const tag of featureTags)for(const container of doc.getElementsByTagNameNS('*',tag)){
-    for(const element of container.children)if(/^AX_|^AP_/.test(element.localName))candidates.add(element);
+  const isFeature=element=>/^(AX_|AP_)/.test(element.localName);
+  for(const tag of ['member','featureMember'])for(const member of doc.getElementsByTagNameNS('*',tag)){
+    const object=member.firstElementChild;
+    if(object&&isFeature(object))candidates.add(object);
+  }
+  for(const tag of ['featureMembers','Insert'])for(const container of doc.getElementsByTagNameNS('*',tag)){
+    for(const object of container.children)if(isFeature(object))candidates.add(object);
   }
   if(!candidates.size){
     const root=doc.documentElement;
-    const isFeature=element=>/^(AX_|AP_)/.test(element.localName);
     const hasId=element=>element.getAttributeNS('http://www.opengis.net/gml/3.2','id')||element.getAttribute('gml:id');
     if(isFeature(root)&&hasId(root))candidates.add(root);
     else{
@@ -2988,20 +2994,22 @@ function gnGrid(p){
     n:(south?10000000:0)+k*(M+N*Math.tan(phi)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+
       (61-58*T+T*T+600*C-330*ep)*A**6/720))};
 }
-function gnReadMapRef(el,meta){
-  for(let n=el;n;n=n.parentElement){
-    const value=n.getAttribute('srsName')??n.getAttribute('srsname');
-    if(value&&value.trim()){ meta.refs.add(gnEpsg(value)??value.trim()); return; }
-  }
-  if(meta.fallback!==null) meta.refs.add(meta.fallback);
-  else meta.missing=true;
+function gnNasScope(node,scope){
+  if(!node)return null;
+  if(scope.has(node))return scope.get(node);
+  const own=node.getAttribute('srsName')??node.getAttribute('srsname');
+  const bound=kidsLocal(node,'boundedBy')[0];
+  const envelope=bound&&(firstLocal(bound,'Envelope')||firstLocal(bound,'EnvelopeWithTimePeriod'));
+  const inherited=(envelope?.getAttribute('srsName')??envelope?.getAttribute('srsname'))?.trim();
+  const value=own?.trim()||inherited;
+  const code=value?(gnEpsg(value)??value):gnNasScope(node.parentElement,scope);
+  scope.set(node,code);
+  return code;
 }
-function gnNasCrs(doc){
-  const root=doc.documentElement;
-  const collection=[root,...root.children].find(el=>el.localName==='FeatureCollection')||root;
-  const envelope=kidsLocal(collection,'boundedBy').map(el=>firstLocal(el,'Envelope')).find(Boolean);
-  const value=(envelope?.getAttribute('srsName')??envelope?.getAttribute('srsname'))?.trim();
-  return {refs:new Set(),missing:false,fallback:value?(gnEpsg(value)??value):null};
+function gnReadMapRef(el,meta){
+  const code=gnNasScope(el,meta.scope);
+  if(code===null)meta.missing=true;
+  else meta.refs.add(code);
 }
 function gnMapKey(s){
   // Identifiziert den gleichen NAS-Import für die Wiederherstellung des Layouts.
@@ -4195,6 +4203,7 @@ function orderInit(){
   };
   $('fieldGoOrder').onclick=orderGo;
   $('fieldOrderShow').onclick=orderGo;
+  $('fieldOrderNas').onclick=()=>$('fileMap').click();
   $('fieldOrderApply').onclick=()=>{
     if(!F.order)return;
     const code=Number($('fieldOrderCrs').value), world=orderWorld(F.order.regions,code);
@@ -4282,15 +4291,20 @@ function fieldNasApply(){
     $('fieldNasStatus').textContent='EPSG-Code passt nicht zu UTM 32N oder widerspricht dem Bezug in der NAS-Datei.';
     return;
   }
-  const axis=$('fieldNasAxis').value||null;
+  const selectedAxis=$('fieldNasAxis').value;
   const confirmed=MAP.gnMeta?.missing?code||mdMapCode():null;
+  const declared=gnCrs(confirmed||mdMapCode());
+  const swap=selectedAxis?selectedAxis==='ne':declared?.ne??MAP.gnSwap;
+  const axis=selectedAxis||(swap?'ne':'en');
   const {text,name}=F.nas;
-  if(!loadNASText(text,name,axis))return;
-  if(confirmed&&MAP.gnMeta.missing){
-    MD.mapConfirmed={key:MAP.gnKey,code:confirmed};
-    fieldAlignNas();pushHist();
+  if(swap!==MAP.gnSwap&&!loadNASText(text,name,axis))return;
+  F.nas.axis=axis;
+  if(confirmed&&MAP.gnMeta.missing)MD.mapConfirmed={key:MAP.gnKey,code:confirmed};
+  if(!fieldNasCode()){
+    fieldNasNotice();
+    return;
   }
-  fieldGoNas();
+  fieldAlignNas();pushHist();fieldGoNas();
 }
 function fieldStart(){fieldCenter(fieldWorld(549000,5802000),.14);}
 function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.codes){
@@ -4815,7 +4829,7 @@ function fieldPrintCanvas(c,g,p,image,drawObjects=true){
   c.beginPath();c.rect(g.margin,g.margin,g.dw,g.dh);c.clip();
   if(image)c.drawImage(image,g.margin,g.margin,g.dw,g.dh);
   c.translate(g.margin-g.box.x*g.k,g.margin-g.box.y*g.k);c.scale(g.k,g.k);
-  if(p.nas&&fieldNasCode()){drawMapLayer(c,true);drawMapLabels(c,{mode:'export',labels:true,pxPerMm:g.k});}
+  if(p.nas&&fieldNasCode()){drawMapLayer(c,true);drawMapLabels(c,{mode:'export',labels:true,pxPerMm:g.k,bounds:g.box});}
   if(drawObjects){
     if(p.points)gnDraw(c,fieldLayer(true,p.names,p.codes),p.names||p.codes);
     if(p.drawing)for(const o of S.objects)drawObj(c,fieldLineResolved(o),{mode:'export'});

@@ -49,6 +49,9 @@ Die Onlinekarte nutzt den offenen ALKIS-WMS des LGLN für Niedersachsen. Im Kart
 
 ## Prüfung dieser Fassung
 
+Der NAS-Leser benutzt wieder die Objekterkennung der ursprünglichen HWR-App für einzelne GML- und WFS-Mitglieder. Kartenbezüge aus verschachtelten GML-Rahmen werden berücksichtigt. Bei offenen Angaben bleibt der Import im Lageplan und zeigt die Einstellungen zum Koordinatenbezug. Technisch geprüft wurden auch Angaben in Nord-/Ost-Reihenfolge und die Lage von Flurstückstexten.
+
+
 Der Import wurde mit einer echten LGLN-Auftrags-Info geprüft. Der lokale Test deckt die drei Flächen, das Bestätigen und Ablehnen der Achsenfolge, die Kartenposition und das Speichern und Wiederöffnen ab. Die Prüfung umfasst auch eine beschädigte Info-Datei und einen ZIP-Import mit einer einzelnen Info-Datei.
 
 
