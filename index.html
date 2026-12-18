@@ -352,7 +352,12 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
   body:not(.field-legacy) #fieldHeaderSpacer{display:none}
   body:not(.field-legacy) #fieldMobileMenu{grid-column:4;grid-row:1;z-index:2}
   body:not(.field-legacy) #fieldImportMenu{grid-column:span 2}
-  body:not(.field-legacy) #fieldHud{top:6px;left:6px;max-width:calc(100% - 12px)}
+  body:not(.field-legacy) #fieldHud{top:6px;left:6px;max-width:calc(100% - 12px);z-index:8}
+  body:not(.field-legacy) #cv{z-index:0}
+  body:not(.field-legacy) #toasts{top:auto;bottom:calc(var(--dock-height) + 32px);left:8px;right:8px;align-items:flex-end}
+  body:not(.field-legacy) #toasts .toast{max-width:min(340px,100%);box-shadow:none}
+  body:not(.field-legacy):has(:is(#rissBar,#fieldEditActions):not([hidden])) #toasts{bottom:auto;top:66px}
+  body:not(.field-legacy):has(.workspace-menu[open]) #toasts{visibility:hidden}
   body:not(.field-legacy) #toolbar{bottom:6px;width:calc(100% - 12px);max-width:360px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
   body:not(.field-legacy) #toolbar :is(summary,.dock-action){min-height:44px;padding-inline:0;text-align:center}
   body:not(.field-legacy) footer{gap:4px 9px;padding:3px 6px;font-size:11px}
@@ -744,6 +749,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
       </details>
       <h3>Vorschau</h3>
       <p id="mdInfo" role="status" aria-live="polite">Noch keine Datei ausgewählt.</p>
+      <p id="mdNavigationStatus" role="status" hidden></p>
       <div class="md-table"><table id="mdPreview"></table></div>
       <button class="btn" id="mdOpenLayout" type="button" disabled>Zum Lageplan</button>
       <button class="btn md-primary" id="mdImport" type="button" disabled>Gültige Punkte importieren</button>
@@ -4023,7 +4029,9 @@ function mdInit(){
       height:$('mdEditHeight').value.trim(),note:$('mdEditNote').value.trim()});
     MD.edit=null;$('mdEditBox').hidden=true;mdChange();
   };
-  $('btnMeasureImport').onclick=()=>{mdList();$('mdShowMap').hidden=true;$('mdDialog').showModal();};
+  $('btnMeasureImport').onclick=()=>{
+    mdList();$('mdShowMap').hidden=true;$('mdNavigationStatus').hidden=true;$('mdDialog').showModal();
+  };
   $('mdClose').onclick=()=>{MD.edit=null;$('mdEditBox').hidden=true;$('mdDialog').close();};
   let fileRevision=0;
   let recentImported=[];
@@ -4056,6 +4064,7 @@ function mdInit(){
   $('mdSep').onchange=mdParse;$('mdHeader').onchange=mdParse;
   $('mdImport').onclick=()=>{
     if(!MD.valid.length)return;
+    $('mdNavigationStatus').hidden=true;
     const crs=Number($('mdCrs').value)||null,height=$('mdHeight').value.trim();
     recentImported=MD.valid.map(p=>({...p,original:{...p,crs,height},id:mdUid(),crs,height,source:MD.fileName}));
     for(const p of recentImported)MD.points.push(p);
@@ -4479,15 +4488,24 @@ function fieldBounds(points){
   for(const p of points){x=Math.min(x,p.x);y=Math.min(y,p.y);u=Math.max(u,p.x);v=Math.max(v,p.y);}
   return {x,y,w:u-x,h:v-y};
 }
-function fieldFit(bounds){
+function fieldFit(bounds,maxZoom=Infinity){
   if(!bounds)return;
-  fieldCenter({x:bounds.x+bounds.w/2,y:bounds.y+bounds.h/2},
-    Math.min(Math.max(80,CW-100)/Math.max(20,bounds.w),Math.max(80,CH-120)/Math.max(20,bounds.h))/PX_PER_MM);
+  const zoom=Math.min(Math.max(80,CW-100)/Math.max(20,bounds.w),Math.max(80,CH-120)/Math.max(20,bounds.h))/PX_PER_MM;
+  fieldCenter({x:bounds.x+bounds.w/2,y:bounds.y+bounds.h/2},Math.min(maxZoom,zoom));
 }
 function fieldFitPoints(){
   const points=MD.points.map(fieldPoint).filter(Boolean);
-  if(!points.length)return toast('Keine Messpunkte mit bestätigtem, passendem Kartenbezug.', 'warn');
-  fieldFit(fieldBounds(points));
+  if(!points.length){
+    if(!$('mdDialog').open)$('btnMeasureImport').click();
+    const status=$('mdNavigationStatus');
+    status.textContent=MD.points.length?
+      'Die Messpunkte sind in der Liste gespeichert. Prüfe den Koordinatenbezug und die Zuordnung von Ost- und Nordwert anhand der Messdatei.':
+      'Dieses Projekt enthält noch keine Messpunkte. Wähle eine Messdatei aus.';
+    status.hidden=false;
+    return;
+  }
+  F.layers.points=true;$('fieldLayer_points').checked=true;
+  fieldFit(fieldBounds(points),3);
 }
 function fieldFitNas(){
   const code=fieldNasCode();
@@ -5811,6 +5829,8 @@ function fieldDemo(){
     id:'hwr-demo-'+i,e:e+x,n:n+y,crs:25832,z:null,name:String(i+1),code:'',source:'Beispiel · künstliche Messpunkte'
   }));
   $('fieldDemoBadge').hidden=false;
+  // Das Beispiel ist der Ausgangszustand. Die Historie beginnt mit Karte und Punkten gemeinsam.
+  S.hist=[];S.hi=-1;
   fieldSyncLayers();mdList();pushHist();
   rissStart('riss-ring');
   if(new URLSearchParams(location.search||'').get('riss')==='1')fieldSetRissView(true);
