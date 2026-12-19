@@ -1,7 +1,7 @@
 const paths={back:'M15 5l-7 7 7 7',more:'M4 12h.2M12 12h.2M20 12h.2',share:'M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2',undo:'M8 5 2 11l6 6M2 11h11q9 0 8 9',layers:'m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',plus:'M4 12h16M12 4v16',minus:'M4 12h16',focus:'M12 1v5m0 12v5M1 12h5m12 0h5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 12h.1',point:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3',line:'M6 17 17 6M2 17h5v5H2zm15-15h5v5h-5z',home:'M3 21V9l9-7 9 7v12zM9 21v-8h6v8',ruler:'m2 15 13-13 7 7L9 22zM6 11l3 3m0-6 2 2m1-5 3 3',pen:'M4 16 17 3q2-2 4 2l-13 14-6 2zM14 6l4 4',select:'M4 3l16 9-7 1 5 7-3 2-5-8-4 5z',link:'M10 14l4-4M7 11 4 14a4 4 0 0 0 6 6l4-4m-4-8 4-4a4 4 0 0 1 6 6l-3 3',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6',folder:'M2 6q0-2 2-2h6l3 3h7q2 0 2 2v10H2zM2 10h20',map:'M3 5l6-3 6 3 6-3v17l-6 3-6-3-6 3zM9 2v17m6-14v17',check:'M4 12l5 5L20 6',close:'M6 6l12 12M6 18 18 6',split:'M2 4h20v16H2zM11 4v16',arrow:'M3 12h17m-6-6 6 6-6 6',sat:'M6 6l12 12M2 8l6-6 4 4-6 6zm10 10 6-6 4 4-6 6zM3 15q6 0 6 6M3 19q2 0 2 2',right:'M5 3v16h16M5 13h6v6',battery:'M2 7h18v10H2zM23 11v2M5 10h12v4H5z'}
 let studioStarted=false;
 const pointView={ids:null,nas:true};
-function pointVisible(pt){return pt.nas?pointView.nas:!pointView.ids||pointView.ids.has(pt.id)}
+function pointVisible(pt){return pt.nas?pointView.nas:pointView.ids?pointView.ids.has(pt.id):!pt.jobHidden}
 const book=()=>MD.sketch??={pts:[],edges:[],groups:[],name:'Neuer Auftrag',gps:false};
 let studioPaint,studioTap,studioInit,studioDismiss,studioReset,studioRender,studioGrid,studioMeasurements,studioSync;
 (()=>{
@@ -134,7 +134,7 @@ function save(){shut();fieldSave();changes=false;sidebar()}
 function output(){const p=menu('Sichern und ausgeben');entry(p,'share','Projekt als JSON sichern',save);entry(p,'file','Druckvorschau · PDF oder PNG',go(()=>{F.print.center=null;fieldPrintOpen()}));entry(p,'point','Messpunkte als CSV',go(mdCsv));note(p,'GNSS-Anschlusspunkte bleiben aus dem Riss ausgeblendet. Alte PDF- und Bilddateien bitte beim nächsten Öffnen erneut auswählen.')}
 function project(){const p=menu('Auftrag');let i=inp(p,'Auftragsnummer oder Name',book().name);i.onchange=()=>{book().name=i.value.trim()||'Auftrag';commit()};
  entry(p,'folder','Auftragsordner einlesen',go(()=>$f('Folder').click()));entry(p,'file','Dateien auswählen',go(()=>$f('Files').click()));if(files.length)entry(p,'folder','Auftragsdateien',fileList,String(files.length));
- entry(p,'map','NAS oder Auftrags-Info',click('fieldAddNas'));entry(p,'point','Messdaten importieren',importMenu);entry(p,'split','Feldrisse vergleichen',go(showDocs));
+ entry(p,'map','NAS hinzufügen',go(()=>chooseInput('Nas')));entry(p,'point','Messdaten importieren',importMenu);entry(p,'split','Feldrisse vergleichen',go(showDocs));
  cap(p,'Projekt');entry(p,'share','Sichern und ausgeben',output);entry(p,'file','Projekt öffnen',go(()=>{if(!changes||confirm('Ungesicherte Änderungen beim Öffnen ersetzen?'))$('btnLoad').click()}));
  entry(p,'plus','Leeres Projekt',go(()=>{if(!changes||confirm('Ungesicherte Änderungen verwerfen?')){changes=false;location.reload()}}))
 }
@@ -401,7 +401,7 @@ function pointDetail(q){
  act(p,'Punkt löschen',()=>{if(book().dimensions?.some(d=>[d.a,d.b].includes(q.id)))return msg('Zuerst die Maßkette entfernen.');if(book().edges.some(e=>[e.a,e.b].includes(q.id)))return msg('Zuerst verbundene Wände entfernen.');book().pts=book().pts.filter(a=>a!==q);done()},'danger')
 }
 // Display filter only. Never remove source records or change the export.
-function ownMeasurements(){return MD.points.filter(a=>!a.gps&&!a.calculation)}
+function ownMeasurements(){return MD.points.filter(a=>!a.gps&&!a.calculation&&(!a.jobRole||a.jobRole==="building"))}
 function focusMeasurements(items){
  const points=items.map(fieldPoint).filter(Boolean);
  if(!points.length){msg('Keine Lage im Projektbezug. Bitte den Koordinatenbezug im Messdatenimport prüfen.');return}
@@ -423,6 +423,8 @@ function measurementBrowser(pick=false,tab='mine'){
  const p=menu(pick?'Punkt zuordnen':'Messpunkte');
  const groups=[['mine','Meine',ownMeasurements()],['nas','NAS',nasPoints()],['calc','Berechnet',MD.points.filter(a=>a.calculation)]];
  if(!pick)groups.push(['gps','GNSS',MD.points.filter(a=>a.gps)]);
+ if(MD.points.some(a=>a.jobRole)&&MAP.loaded)entry(p,'map','NAS-Abgleich',()=>reviewJob(MD.points.filter(a=>a.jobRole),true));
+ if(MD.points.some(a=>a.jobRole))entry(p,'layers','Importgruppen und Standpunkte',()=>reviewJob(MD.points.filter(a=>a.jobRole),true));
  const tabs=div(p,'sourceTabs');
  for(const [key,name,pts] of groups){
   let b=btn(tabs,'',name,()=>measurementBrowser(pick,key),key===tab?'on':'');
@@ -483,7 +485,7 @@ function linkList(){
 function choose(q){
  assign=q.id;target=null;let p=detail('Ecke '+q.name);
  note(p,'Messpunkt auf der Karte antippen oder aus der Liste wählen.');act(p,'Messpunkte durchsuchen',()=>measurementBrowser(true),'primary');
- let match=MD.points.filter(a=>!a.gps&&fieldPoint(a)&&a.name===q.name);for(const a of match)entry(p,'point',a.name,()=>propose(a),'Gleicher Name');
+ let match=ownMeasurements().filter(a=>!a.gps&&fieldPoint(a)&&a.name===q.name);for(const a of match)entry(p,'point',a.name,()=>propose(a),'Gleicher Name');
  act(p,'Zu den Messpunkten',()=>focusMeasurements(ownMeasurements()));act(p,'Zur Skizze',autoFit);act(p,'Andere Ecke',()=>{assign=null;linkList()});
  if(mob()){p.style.maxHeight='38%';refitSoon()}requestRender()
 }
@@ -599,28 +601,453 @@ async function classify(f){
  if(/\.(txt|asc|csv|xyz|xml|landxml)$/.test(n))return 'Messdaten';
  return /\.json$/.test(n)?'Projektdateien':'Weitere Dateien'
 }
-async function receive(items){
- let p=menu('Ordner lesen');note(p,'Dateien werden lokal sortiert …');
- let list=[];for(const f of items)list.push({file:f,kind:await classify(f)});
- studioStarted=true;files=list;docs=list.filter(a=>a.kind==='Feldrisse und Bilder').map(a=>a.file);docIndex=0;docPage=1;
- const folder=items[0]?.webkitRelativePath?.split('/')[0];if(folder&&book().name==='Neuer Auftrag')book().name=folder;
- studioSync();fileList()
+const skipJob=s=>/(^|\/)(\._|__MACOSX|\.DS_Store|Thumbs.db)/i.test(s);
+const roles={building:'Gebäudepunkte',station:'Freie Stationierungen',base:'Anschluss / Bogenschlag',check:'Kontrollmessungen',control:'Bestand / Kontrollpunkte',reference:'Referenzstationen',other:'Zu prüfen'};
+const orderNo=s=>jobId(s);
+function readLeica(text,f){
+ if(!/CgPoint/.test(text)||!/uniqueID/.test(text))return;
+ const xml=new DOMParser().parseFromString(text,'application/xml');
+ const all=t=>Array.from(xml.getElementsByTagNameNS('*',t)),get=(x,k)=>x.getAttribute(k)||'';
+ if(all('parsererror').length)throw Error('Ungültige Leica-XML.');
+ const meta=new Map();
+ for(const x of all('Point')){
+  const id=get(x,'uniqueID');if(!id)continue;
+  if(meta.has(id))throw Error('Doppelte Leica-Referenz '+id);
+  meta.set(id,x)
+ }
+ if(!meta.size)return;
+ const seenRefs=new Set();
+ for(const x of all('CgPoint')){
+  const id=get(x,'name');
+  if(!id||seenRefs.has(id))throw Error('Fehlende oder doppelte Punktreferenz '+id);
+  seenRefs.add(id)
+ }
+ const setups=new Map(),stationRefs=new Map();
+ for(const x of all('InstrumentSetup')){
+  const id=get(x,'id');if(!id)continue;
+  if(setups.has(id))throw Error('Doppelte Aufstellung '+id);
+  setups.set(id,get(x,'stationName')||id);
+  stationRefs.set(id,get(x.getElementsByTagNameNS('*','InstrumentPoint')[0]||x,'pntRef')||get(x,'stationName')||id)
+ }
+ const shots=new Map(),targets=new Set(),stations=new Map();
+ for(const x of all('RawObservation')){
+  const setup=get(x,'setupID'),station=setups.get(setup);
+  const target=x.getElementsByTagNameNS('*','TargetPoint')[0];if(!target)continue;
+  const ref=get(target,'pntRef'),name=get(target,'name'),purpose=get(x,'purpose');
+  if(ref){
+   if(!shots.has(ref))shots.set(ref,[]);
+   shots.get(ref).push({setup,station,purpose});
+  }
+  const stationKey=stationRefs.get(setup)||setup;
+  if(purpose==='resection'){
+   if(ref)targets.add(ref);if(!stationKey)continue;
+   if(!stations.has(stationKey))stations.set(stationKey,[]);
+   stations.get(stationKey).push({setup,name,ref});
+  }
+ }
+ const groups=new Map(),rows=[],controls=new Set();
+ for(const a of all('CgPoint')){
+  const ref=get(a,'name'),name=get(a,'oID')||ref,m=meta.get(ref);
+  const cls=m?get(m,'class'):'unknown',[n,e,z]=a.textContent.trim().split(/\s+/).map(Number);
+  if(!Number.isFinite(n+e)&&['reference','indefinite'].includes(cls))continue; if(!Number.isFinite(n+e))throw Error('Fehlende Punktlage bei '+ref);
+  const rec={name,e,n,z:Number.isFinite(z)?z:null,code:get(a,'code'),ref,cls,time:get(a,'timeStamp'),links:shots.get(ref)||[],...(shots.get(ref)?.length===1?shots.get(ref)[0]:{})};
+  if(cls==='control')controls.add(name);if(cls==='measured'||cls==='averaged'){
+   if(!groups.has(name))groups.set(name,[]);
+   groups.get(name).push(rec)
+  }else rows.push(rec)
+ }
+ for(const group of groups.values()){
+  const avg=group.filter(a=>a.cls==='averaged'),raw=group.filter(a=>a.cls==='measured').sort((a,b)=>a.time.localeCompare(b.time));
+  if(group.some(a=>/^9000[1-4]$/.test(a.name)||targets.has(a.ref))){
+   for(const a of group){a.separate=true;rows.push(a)}
+   continue
+  }
+  for(const a of avg.length===1?avg:group){
+   if(avg.length===1)a.observations=raw.map(x=>({...x,set:[x.station,x.time.slice(11,19),x.ref].filter(Boolean).join(' · ')}));
+   if(avg.length>1||(!avg.length&&raw.length>1))a.ambiguous=true;
+   rows.push(a)
+  }
+ }
+ if(!rows.length)return;rows.omitted=all('CgPoint').filter(x=>!x.textContent.trim()).length;
+ const crs=rows.every(x=>x.e>32090000&&x.e<32910000)?4647:rows.every(x=>x.e>90000&&x.e<910000)?25832:0;
+ if(!crs)throw Error('Uneinheitliche Ostwerte. Bitte Koordinatensystem im Export prüfen.');
+ for(const a of rows){
+  const k=a.name;
+  a.jobRole=a.cls==='control'?'control':a.cls==='reference'?(stations.has(a.ref)?'station':'reference'):a.ambiguous||!['averaged','measured'].includes(a.cls)?'other':a.separate||/^9000[1-4]$/.test(k)?'base':controls.has(k)||/^Y+\d+$/i.test(k)?'check':/^\d+$/.test(k)&&+k>=1001&&+k<90000?'building':'other';
+  if(a.jobRole==='station')a.targets=stations.get(a.ref);
+  Object.assign(a,{id:mdUid(),crs,source:f.name,kind:roles[a.jobRole],jobHidden:a.jobRole!=='building',original:{name:k,e:a.e,n:a.n,z:a.z,crs,code:a.code}});
+ }
+ return rows.sort((a,b)=>a.name.localeCompare(b.name,'de',{numeric:true}))
 }
-function fileList(){
- let p=menu('Auftragsdateien');el(p,'small','',files.length+' Dateien gefunden. Antippen zum Laden.');let query=inp(p,'Dateiname oder Unterordner'),list=div(p);
- function show(){list.replaceChildren();for(const kind of ['NAS / Archiv','Auftrags-Info','Messdaten','Feldrisse und Bilder','Projektdateien','Weitere Dateien']){
-  let items=files.filter(a=>a.kind===kind&&(a.file.webkitRelativePath||a.file.name).toLowerCase().includes(query.value.toLowerCase()));
-  if(!items.length)continue;cap(list,kind+' · '+items.length);
-  for(const {file:f} of items.slice(0,100))entry(list,'file',f.webkitRelativePath||f.name,go(async()=>{
-    if(kind==='Feldrisse und Bilder'){docIndex=docs.indexOf(f);docPage=1;return showDocs(true)}
-    if(kind==='Messdaten'){importMenu();await $('mdFile').onchange({target:{files:[f]}});return}
-    if(kind==='Projektdateien'){if(!changes||confirm('Projekt ersetzen?'))loadProject(await f.text());return}
-    if(kind==='Weitere Dateien')return msg('Für DBX bitte zuerst eine Punktliste aus Captivate exportieren.');
-    fieldSetRissView(false);stage='Bestand';await importNasFile(f);studioSync()
-  }));if(items.length>100)el(list,'small','','Für weitere Ergebnisse Suche eingrenzen.')
- }}
- query.oninput=show;show()
+function jobTree(){
+ shut();reviewJob([],false)
 }
+function compareNas(rows,points){
+ const pos=new Map(),ids=new Map(),refs=new Map();
+ const push=(m,k,p)=>{if(!m.has(k))m.set(k,[]);m.get(k).push(p)};
+ const east=p=>p.e-fieldPrefix(p.crs);
+ const valid=p=>fieldCompatible(p.crs)&&Number.isFinite(p.e)&&Number.isFinite(p.n)&&east(p)>=90000&&east(p)<=910000&&p.n>=0&&p.n<=1e7;
+ const key=p=>Math.round(east(p)*1000)+'/'+Math.round(p.n*1000);
+ for(const p of points)if(valid(p)){push(pos,key(p),p);if(p.name)push(ids,String(p.name),p)}
+ for(const a of rows)if(a.jobRole==='control'&&valid(a))push(refs,a.source+'|'+a.name,a);
+ return rows.map(a=>{
+  const result={a,status:'Kein Treffer'};
+  if(!valid(a))return {...result,status:'Bezug prüfen'};
+  const same=pos.get(key(a))||[];
+  let byId=ids.get(String(a.name))||[],via='';
+  if(!byId.length&&a.jobRole==='check'){
+   const base=refs.get(a.source+'|'+a.name.replace(/^Y+/i,''))||[];
+   if(base.length===1){byId=pos.get(key(base[0]))||[];via='über Bestand'}
+   else if(base.length>1)return {...result,status:'Mehrdeutig'}
+  }
+  const hits=byId.length?byId:same;
+  if(hits.length>1)return {...result,status:'Mehrdeutig',via:hits.length+' Kandidaten'};
+  if(!hits.length)return result;
+  const p=hits[0],de=east(a)-east(p),dn=a.n-p.n;
+  return {a,p,de,dn,via,status:key(a)===key(p)?(byId.length?'Lage und Bezug':'Nur Lage'):(same.length?'Widerspruch':'Abweichung')}
+ })
+}
+function matching(rows){
+ if(!MAP.loaded)return {error:'Für den NAS-Abgleich die NAS-Karte laden.'};
+ if(!fieldNasCode())return {error:'NAS-Abgleich ausgesetzt. Kartenbezug und Achsen prüfen.'};
+ const job=String(MAP.stats?.file||'').match(/(?:^|\D)(\d{2}-\d{4})(?!\d)/)?.[1];
+ if(job&&rows.some(a=>orderNo(a.source)&&orderNo(a.source)!==job))return {error:'NAS-Abgleich ausgesetzt. Unterschiedliche Auftragsnummern.'};
+ const points=nasPoints();if(!points.length)return {error:'Keine aktiven NAS-Punkte mit Koordinaten.'};
+ const results=compareNas(rows,points),controls=results.filter(r=>r.a.jobRole==='control');
+ const ok=controls.filter(r=>['Nur Lage','Lage und Bezug'].includes(r.status)).length;
+ return {results,summary:controls.length?ok+' von '+controls.length+' Bestandslagen stimmen überein':results.length+' Punkte verglichen'}
+}
+function showMatchNotice(){
+ const rows=MD.points.filter(a=>a.jobRole);if(!rows.length||!MAP.loaded)return;
+ const r=matching(rows);toast(r.error||'NAS · '+r.summary+' · Details unter Meine Messpunkte',r.error?'warn':'info',6000)
+}
+window.hwrMatchNotice=showMatchNotice;
+function matchPanel(main,rows){
+ const r=matching(rows);
+ if(r.error){el(main,'small','',r.error);return}
+ const d=el(main,'details','nasCheck');el(d,'summary','','NAS-Abgleich · '+r.summary);
+ el(d,'small','',(MAP.stats?.file||'NAS')+' · Vergleich auf ganze Millimeter. Gleiche Lage allein belegt keine Punktidentität. Differenzen in m (Import minus NAS).');
+ const select=el(d,'select');select.setAttribute('aria-label','Ergebnis filtern');
+ const search=el(d,'input');search.placeholder='Punktnummer oder NAS-Kennung';search.type='search';
+ const out=div(d);
+ select.add(new Option('Alle Ergebnisse ('+rows.length+')',''));
+ for(const status of new Set(r.results.map(x=>x.status)))select.add(new Option(status+' ('+r.results.filter(x=>x.status===status).length+')',status));
+ function render(){
+  out.replaceChildren();
+  const list=r.results.filter(x=>(!select.value||select.value===x.status)&&[x.a.name,x.a.ref,x.p?.name].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));
+  let i=0;if(!list.length)el(out,'small','','Keine Ergebnisse');
+  function page(){
+   for(const x of list.slice(i,i+40)){
+    el(out,'strong','',x.a.name+' · '+x.status);
+    el(out,'small','',[x.a.ref,x.a.source,x.via,x.p?'NAS '+x.p.name+' · ΔE '+x.de.toFixed(3)+' · ΔN '+x.dn.toFixed(3)+' · Strecke '+Math.hypot(x.de,x.dn).toFixed(3):''].filter(Boolean).join(' · '))
+   }
+   i+=40;if(i<list.length){const more=btn(out,'','Weitere anzeigen',()=>{more.remove();page()})}
+  }page()
+ }
+ select.onchange=search.oninput=render;d.ontoggle=()=>{if(d.open)render()}
+}
+
+function reviewJob(rows,editing,f){
+ const dialog=el(document.body,'dialog','jobReview');
+ const close=()=>dialog.close();dialog.onclose=()=>{dialog.remove();$('mdFile').value=''};
+ const head=el(dialog,'header');btn(head,'','Ordner',()=>dialog.classList.toggle('treeOpen'));el(head,'strong','',rows.length?'Messdaten prüfen':'Auftragsdateien');btn(head,'','Abbrechen',close);
+ const body=div(dialog,'jobBody'),tree=el(body,'aside'),main=el(body,'section'),foot=el(dialog,'footer');
+ if(!rows.length)dialog.classList.add('empty');
+ for(const [label,k] of [['+ Ordner hinzufügen','Folder'],['+ Dateien oder ZIP','Files']])btn(tree,'',label,()=>{$f(k).click()});
+ const folders=new Map([['',tree]]);
+ for(const {file,kind} of [...files].sort((a,b)=>a.file.name.localeCompare(b.file.name))){
+  const path=file.webkitRelativePath||file.name,parts=path.split('/');parts.pop();
+  let parent=tree,key='';
+  for(const dir of parts){
+   key+='/'+dir;
+   if(!folders.has(key)){const group=el(parent,'details');group.open=folders.size<3||parts.length<=2;el(group,'summary','',dir);folders.set(key,group)}
+   parent=folders.get(key)
+  }
+  const b=btn(parent,'',file.name,async()=>{
+   close();
+   if(kind==='Messdaten'){importMenu();await $('mdFile').onchange({target:{files:[file]}})}
+   else if(kind==='Feldrisse und Bilder'){docIndex=docs.indexOf(file);docPage=1;showDocs(true)}
+   else if(kind==='Projektdateien'){if(!changes||confirm('Projekt ersetzen?'))loadProject(await file.text())}
+   else if(kind==='Weitere Dateien')alert('Bitte eine exportierte Punktliste oder Leica-XML öffnen.');
+   else{fieldSetRissView(false);stage='Bestand';await importNasFile(file);studioSync()}
+  },file===f?'chosen':'');b.title=path;
+  if(file===f||kind==='Messdaten'&&/xml$/i.test(file.name))for(let node=parent;node!==tree;node=node.parentElement)node.open=true
+ }
+ if(!rows.length){
+  el(foot,'span','',files.length+' Dateien · lokal auf diesem Gerät');
+  dialog.showModal();return
+ }
+ const draft=rows.map(a=>({...a})),before=orderNo(book().name)||orderNo(f?.webkitRelativePath?.split('/')[0]),incoming=orderNo(f?.name);
+ let range=[1001,89999];
+ const mismatch=before&&incoming&&before!==incoming;
+ const count=el(foot,'strong'),apply=btn(foot,'',editing?'Übernehmen':'Auftrag öffnen',()=>{
+  if(mismatch&&!confirm('Datei '+incoming+' wirklich in '+before+' übernehmen?'))return;
+  if(!editing&&draft.some(a=>!fieldPoint(a))&&!confirm('Einige Koordinaten passen nicht zum Kartenbezug. Trotzdem als Liste speichern?'))return;
+  if(!editing&&MD.points.some(a=>a.jobRole&&a.source===f.name)&&!confirm('Datei schon vorhanden. Als weiteren Satz importieren?'))return;
+  if(editing)rows.forEach((a,i)=>Object.assign(a,draft[i]));
+  else {MD.points.push(...draft);if(incoming&&book().name==='Neuer Auftrag')book().name=incoming}
+  close();pointView.ids=null;pointView.nas=false;F.layers.points=true;F.layers.names=true;
+  fieldSyncLayers();mdChange();commit();
+  if(MAP.loaded)showMatchNotice();
+  const shown=MD.points.filter(a=>pointVisible(a)&&fieldPoint(a)&&!a.gps);
+  if(shown.length)fieldFitPoints();else msg('Keine Punkte im aktuellen Kartenbezug sichtbar.');
+ },'accept');
+ function update(){count.textContent=draft.filter(x=>!x.jobHidden).length+' sichtbar'}
+ function detail(role){
+  main.replaceChildren();btn(main,'','‹ Alle Gruppen',overview);
+  el(main,'h3','',roles[role]);const query=el(main,'input');query.placeholder='Nummer oder Standpunkt suchen';const list=div(main);
+  function filter(){
+   list.replaceChildren();const match=draft.filter(a=>a.jobRole===role&&[a.name,a.station,a.source,a.ref,...(a.links||[]).flatMap(t=>[t.setup,t.station])].join(' ').toLowerCase().includes(query.value.toLowerCase()));
+   let i=0;function page(){
+    for(const a of match.slice(i,i+50)){
+     const row=div(list,'jobRow'),c=el(row,'input');c.type='checkbox';c.checked=!a.jobHidden;c.onchange=()=>{a.jobHidden=!c.checked;update()};
+     const box=div(row);el(box,'strong','',a.name);el(box,'small','',[a.source,a.ref,a.station?'Stand '+a.station:'',a.time].filter(Boolean).join(' · '));
+     if(a.separate)el(box,'small','',a.cls==='averaged'?'Leica-Mittelwert · Zuordnung offen':'Einzelmessung · getrennt');
+     for(const t of a.links||[])el(box,'small','',[t.setup||'Aufstellung offen',t.station,t.purpose].filter(Boolean).join(' · '));
+     for(const t of a.targets||[])el(box,'small','',t.setup+' → '+t.ref);
+     if(a.observations?.length){const d=el(box,'details');el(d,'summary','',a.observations.length+' Messungen gleicher Nummer · Zuordnung zum Mittel offen');for(const o of a.observations)el(d,'small','',o.set+' · '+o.e+' / '+o.n)}
+     const s=el(box,'select');for(const [k,v] of Object.entries(roles))s.add(new Option(v,k));s.value=a.jobRole;
+     s.onchange=()=>{a.jobRole=s.value;a.kind=roles[s.value];a.jobHidden=s.value!=='building';filter();update()}
+    }
+    i+=50;if(i<match.length){const more=btn(list,'','Weitere Punkte',()=>{more.remove();page()})}
+   }page()
+  }query.oninput=filter;filter();main.scrollTop=0
+ }
+ function overview(){
+  main.replaceChildren();el(main,'small','',f?.name||'Gespeicherte Messdaten');
+  if(rows.omitted)el(main,'small','',rows.omitted+' Einträge ohne Lage übersprungen');if(mismatch)el(main,'p','jobWarn','Abweichende Auftragsnummer · '+incoming+' statt '+before);
+  matchPanel(main,draft);
+  el(main,'h3','','Auf der Karte anzeigen');
+  for(const [k,v] of Object.entries(roles)){
+   const items=draft.filter(a=>a.jobRole===k);if(!items.length)continue;
+   const line=div(main,'jobRow'),c=el(line,'input');c.type='checkbox';c.setAttribute('aria-label',v);
+   c.checked=items.every(a=>!a.jobHidden);c.indeterminate=!c.checked&&items.some(a=>!a.jobHidden);
+   c.onchange=()=>{items.forEach(a=>a.jobHidden=!c.checked);update()};
+   const b=btn(line,'',v,()=>detail(k));const sub=k==='building'?'Vorschlag · '+items.filter(a=>a.cls==='averaged').length+' Mittelwerte · Zuordnung ändern':k==='station'?items.reduce((n,a)=>n+(a.targets?.length||0),0)+' Anzielungen · Details':items.slice(0,3).map(a=>a.name).join(' · ');
+   el(b,'small','',sub);el(line,'strong','',items.length+' ›')
+  }
+  if(!editing&&draft.some(a=>a.cls==='measured'||a.cls==='averaged')){
+   const rules=el(main,'details');el(rules,'summary','','Gebäudenummern anpassen');
+   el(rules,'small','','Gilt für numerische Vorschläge und ungeklärte Messpunkte in dieser Datei.');
+   const fields=range.map((n,i)=>{const label=el(rules,'label','',i?' bis ':'Von '),v=el(label,'input');v.type='number';v.value=n;v.style.width='100px';return v});
+   btn(rules,'','Neu zuordnen',()=>{
+    const [min,max]=fields.map(x=>x.valueAsNumber);
+    if(!Number.isInteger(min)||!Number.isInteger(max)||min<0||max<min)return alert('Nummernbereich prüfen.');
+    range=[min,max];
+    for(const a of draft)if(['building','other'].includes(a.jobRole)&&!a.ambiguous&&['averaged','measured'].includes(a.cls)&&/^\d+$/.test(a.name)){
+      a.jobRole=+a.name>=min&&+a.name<=max?'building':'other';a.jobHidden=a.jobRole!=='building';a.kind=roles[a.jobRole]
+    }
+    overview()
+   })
+  }
+  el(main,'p','jobHint','Zum Ändern der Zuordnung eine Gruppe antippen. Die App übernimmt Leica-Mittelwerte. Gleiche Nummern allein führen zu keiner Mittelung.');
+  if(!editing){
+   const label=el(main,'label');el(label,'span','','Koordinatenbezug bestätigen ');
+   const s=el(label,'select');for(const [id,t] of [[4647,'UTM 32N mit Präfix'],[25832,'UTM 32N'],[25833,'UTM 33N']])s.add(new Option(t,id));s.value=draft[0].crs;s.onchange=()=>draft.forEach(a=>a.original.crs=a.crs=+s.value)
+  }
+  update();main.scrollTop=0
+ }
+ overview();dialog.showModal()
+}
+
+const jobPath=f=>(f.webkitRelativePath||f.name).replaceAll('\\','/');
+const jobId=s=>String(s).match(/(?:^|[^\d])(\d{2}-\d{4})(?!\d)/)?.[1]||'';
+const jobFile=(bytes,name,path)=>{const f=new File([bytes],name,{type:/\.pdf$/i.test(name)?'application/pdf':/\.jpe?g$/i.test(name)?'image/jpeg':/\.png$/i.test(name)?'image/png':''});Object.defineProperty(f,'webkitRelativePath',{value:path});return f};
+async function scanJob(items,prior=[],progress=()=>{}){
+ const list=prior.slice(),warnings=[],sizes=new Map();
+ let remaining=350*1024*1024,count=0,duplicates=0;
+ function index(x){const k=x.type+'|'+x.id+'|'+x.file.size;if(!sizes.has(k))sizes.set(k,[]);return sizes.get(k)}
+ for(const x of prior)index(x).push(x);
+ const warn=(path,e)=>warnings.push(path+' · '+e.message);
+ async function visit(file,depth){
+  const path=jobPath(file),name=file.name;
+  if(skipJob(path)||!file.size)return;
+  if(++count>12000)throw Error('Zu viele Einträge. Bitte einen Unterordner wählen.');
+  if(depth>5)throw Error('Archiv bitte separat entpacken.');
+  if(count%24===1)progress(name,count);
+  const head=new Uint8Array(await file.slice(0,512).arrayBuffer());
+  if(/\.zip$/i.test(name)||head[0]===80&&head[1]===75&&head[2]===3&&head[3]===4){
+   if(file.size>350*1024*1024)throw Error('Großes ZIP bitte vorher entpacken.');
+   const entries=await nasZipFile(new Uint8Array(await file.arrayBuffer()),true);
+   for(const part of entries){
+    if(skipJob(part.path)||!part.length)continue;
+    if(count>=12000||remaining<=0)throw Error('Archivgrenze erreicht. Bitte Unterordner auswählen.');
+    try{
+     if(part.length>remaining)throw Error('Zu groß. Bitte separat öffnen.');
+     remaining-=part.length;
+     const child=jobFile((await part.read()).bytes,part.name,path+'/'+part.path);
+     await visit(child,depth+1)
+    }catch(e){if(e.name==='AbortError')throw e;warn(part.name,e)}
+   }return
+  }
+  if(head[0]===31&&head[1]===139){
+   if(file.size>NAS_MAX_BYTES)throw Error('GZIP zu groß.');
+   const data=await nasDecompress(new Uint8Array(await file.arrayBuffer()),'gzip',Math.min(remaining,NAS_MAX_BYTES));
+   remaining-=data.length;return visit(jobFile(data,name.replace(/\.gz$/i,''),path.replace(/\.gz$/i,'')),depth+1)
+  }
+  if(/\.(7z|rar)$/i.test(name))throw Error('Bitte separat entpacken und den Ordner hinzufügen.');
+  let kind=await classify(file),type='manual',crs='';
+  const textStart=new TextDecoder().decode(head).trimStart();
+  if(kind==='Feldrisse und Bilder')type=/(?:^|\/)(?:[^/]*riss[^/]*|netzliegenschaftskataster|auftragsposition[^/]*)/i.test(path)?'riss':'photo';
+  else if(/\.info\.json$/i.test(name)||textStart.startsWith('{')){
+   if(file.size<=5242880){
+    try{const j=JSON.parse(await file.text());if(['BBOX','BBOX_AP','ANTRAGSGEBIET'].some(k=>j?.[k]?.geometry?.type==='Polygon')){type='info';kind='Auftrags-Info'}}catch{}
+   }
+  }else if(/\.(xml|gml|nas|landxml)$/i.test(name)||textStart.startsWith('<')||head[0]===255||head[0]===254){
+   if(file.size>NAS_MAX_BYTES)throw Error('XML größer als 128 MB.');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   let s;try{s=nasDecode(bytes)}catch(e){if(/\.(xml|gml|nas|landxml)$/i.test(name))throw e;return}
+   if(/<(?:[\w.-]+:)?LandXML\b/i.test(s)&&/<(?:[\w.-]+:)?CgPoint\b/.test(s)&&/\buniqueID\s*=/.test(s)){
+    type='leica';kind='Messdaten';
+    const coord=s.match(/<(?:[\w.-]+:)?CgPoint\b[^>]*>\s*[\d.]+\s+([\d.]+)/)?.[1];
+    if(+coord>32090000&&+coord<32910000)crs='UTM 32 mit Präfix';else if(+coord>=90000&&+coord<=910000)crs='Ostwert ohne Präfix · Zone prüfen'
+   }else if(/<(?:[\w.-]+:)?AX_(?:Bestandsdatenauszug|Flurstueck|Gebaeude|Punktort\w*|Grenzpunkt|Strassenverkehr|Wohnbauflaeche)\b/.test(s)&&/<(?:[\w.-]+:)?(?:pos|posList|coordinates)\b/.test(s)){
+    type='nas';kind='NAS / Archiv';
+    const standard=nasHeaderCodes(s);
+    const ref=standard.length===1?'EPSG:'+standard[0]:s.match(/srsName=["']([^"']+)/i)?.[1]||'';
+    crs=/25832|4647|3044|5652|UTM32/i.test(ref)?'UTM 32':/ETRS89_h|DHHN/i.test(ref)?'Lagebezug prüfen':ref||'Bezug prüfen'
+   }else if(/AX_Reservierungsergebnis/.test(s))kind='Weitere Dateien'
+  }
+  const folder=jobId(path.slice(0,path.lastIndexOf('/')+1)),own=jobId(name),id=own||folder;
+  const x={file,kind,type,crs,id,conflict:!!(own&&folder&&own!==folder)};
+  const bucket=index(x);
+  for(const other of bucket){
+   if(type==='manual'&&jobPath(other.file)!==path)continue;
+   let equal=true;
+   for(let i=0;i<file.size&&equal;i+=262144){
+    const l=new Uint8Array(await file.slice(i,i+262144).arrayBuffer()),r=new Uint8Array(await other.file.slice(i,i+262144).arrayBuffer());
+    equal=l.every((v,k)=>v===r[k])
+   }
+   if(equal){duplicates++;return}
+  }
+  bucket.push(x);list.push(x)
+ }
+ for(const f of items)try{await visit(f,0)}catch(e){if(e.name==='AbortError')throw e;warn(f.name,e)}
+ return {list,warnings,duplicates}
+}
+
+let scanNumber=0,addTo=null;
+function chooseInput(id,prior=null){addTo=prior;$f(id).click()}
+async function receive(items,prior=null,nasOnly=false){
+ const token=++scanNumber;
+ document.querySelectorAll('.jobReview').forEach(d=>d.close());
+ const p=menu('Auftrag wird gelesen'),line=note(p,'Dateien werden auf diesem Gerät geprüft.');
+ const guard=()=>{if(token!==scanNumber||!p.open||!line.isConnected)throw new DOMException('Abgebrochen','AbortError')};
+ try{
+  const result=await scanJob(items,prior?.list||[],(name,n)=>{guard();line.textContent=n+' · '+name});
+  guard();result.warnings=[...new Set([...(prior?.warnings||[]),...result.warnings])];result.duplicates+=prior?.duplicates||0;
+  if(!nasOnly&&result.list.length===1&&result.list[0].type==='manual'){
+   const {file,kind}=result.list[0];
+   if(kind==='Messdaten'){importMenu();await $('mdFile').onchange({target:{files:[file]}});return}
+   if(kind==='Projektdateien'){if(!changes||confirm('Projekt ersetzen?')){shut();loadProject(await file.text())}return}
+  }
+  quickReview(result,nasOnly)
+ }catch(e){if(e.name!=='AbortError')line.textContent=e.message}
+}
+function quickReview(result,nasOnly=false){
+ const {list,warnings,duplicates}=result,p=menu(nasOnly?'NAS hinzufügen':'Auftrag öffnen');
+ const types=nasOnly?['nas','info']:['nas','leica','info','riss','photo'];
+ const eligible=list.filter(x=>types.includes(x.type)),ids=[...new Set(eligible.map(x=>x.id).filter(Boolean))];
+ const current=jobId(book().name)||jobId(MAP.stats?.file);
+ let group=ids.length===1?ids[0]:ids.length?'?':'';
+ const body=div(p,'quickJob');
+ function draw(){
+  body.replaceChildren();
+  if(ids.length>1){
+   const pick=sel(body,'Auftragsnummer',[['?','Bitte auswählen'],...ids.map(id=>[id,id])],group);
+   pick.onchange=()=>{group=pick.value;draw()}
+  }else if(group)el(body,'strong','jobNumber',group);
+  const pool=eligible.filter(x=>group!=='?'&&(x.id===group||(!x.id&&ids.length<=1)));
+  const choices={},checks=[];
+  const selected=k=>choices[k]?.();
+  const control=div(body);
+  const state=div(body,'quickStatus');
+  const apply=act(body,nasOnly?'NAS hinzufügen':'Auftrag öffnen',open,'primary');
+  function refresh(){
+   const n=selected('nas'),l=selected('leica');
+   const needs=checks.some(x=>x.value==='?');
+   state.textContent=needs?'Bitte die passende Datei auswählen.':[n?.crs?'NAS · '+n.crs:'',l?.crs?'Leica · '+l.crs:''].filter(Boolean).join(' / ');
+   apply.disabled=needs||group==='?'||!Object.values(choices).some(fn=>fn());
+  }
+  for(const [k,label] of [['nas','NAS-Karte'],['leica','Leica-Messdaten'],['info','Auftrags-Info']]){
+   if(!types.includes(k)||group==='?')continue;
+   const opts=pool.filter(x=>x.type===k);
+   const row=div(control,'quickRow'),r=div(row,'fl');el(r,'span','grow',label);
+   if(!opts.length){el(r,'small','','Nicht gefunden');continue}
+   if(opts.length===1){
+    const c=el(r,'input');c.type='checkbox';c.checked=!opts[0].conflict;c.setAttribute('aria-label',label);
+    c.onchange=refresh;choices[k]=()=>c.checked?opts[0]:null;
+    el(row,'small','',opts[0].file.name);
+    if(opts[0].conflict)note(row,'Abweichender Ordner. Nur bei passender Auftragsnummer auswählen.')
+   }else{
+    const c=sel(row,'',[['?','Datei auswählen'],...opts.map((x,i)=>[i,jobPath(x.file)]),['-','Auslassen']],'?');
+    c.setAttribute('aria-label',label);checks.push(c);c.onchange=refresh;choices[k]=()=>opts[c.value]
+   }
+  }
+  const pictures=pool.filter(x=>['riss','photo'].includes(x.type)&&!x.conflict);
+  if(!nasOnly&&group!=='?'){
+   const n=pictures.filter(x=>x.type==='riss').length;
+   const r=div(control,'fl quickRow');el(r,'span','grow',n+' Feldrisse · '+(pictures.length-n)+' weitere Bilder/PDFs');
+   if(pictures.length){const c=el(r,'input');c.type='checkbox';c.checked=true;c.onchange=refresh;c.setAttribute('aria-label','Feldrisse und Bilder übernehmen');choices.docs=()=>c.checked?pictures:null}
+  }
+  if(ids.length>1&&eligible.some(x=>!x.id))note(body,'Dateien ohne Auftragsnummer bleiben in der erweiterten Auswahl.');
+  if(duplicates)note(body,duplicates+' identische Kopien übersprungen.');
+  if(warnings.length){
+   const d=el(body,'details');el(d,'summary','',warnings.length+' Hinweise zu nicht lesbaren Dateien');
+   for(const w of warnings.slice(0,40))el(d,'small','',w)
+  }
+  if(!pool.length&&group!=='?')note(body,'Keine automatisch lesbaren Daten. Für ASC, CSV oder Projektdateien die erweiterte Auswahl öffnen.');
+  const more=div(body,'fl');btn(more,'plus','Dateien',()=>chooseInput('Files',result));btn(more,'folder','Ordner',()=>chooseInput('Folder',result));
+  if(list.length)act(body,'Erweiterte Auswahl',()=>{files=list;docs=list.filter(x=>x.kind==='Feldrisse und Bilder').map(x=>x.file);docIndex=0;docPage=1;jobTree()});
+  refresh();
+  async function open(){
+   const n=selected('nas'),l=selected('leica'),info=selected('info'),media=selected('docs');
+   if(group&&current&&group!==current){alert('Geöffnet ist '+current+'. Für '+group+' zuerst das Projekt sichern und ein leeres Projekt öffnen.');return}
+   if(n&&MAP.loaded&&!confirm('Die aktuelle NAS-Karte durch '+n.file.name+' ersetzen?'))return;
+   if(l&&MD.points.some(a=>a.source===l.file.name)&&!confirm('Diese Messdatei ist bereits vorhanden. Erneut hinzufügen?'))return;
+   body.inert=true;state.textContent='Auftrag wird geprüft …';
+   try{
+    if(l&&l.file.size>30*1024*1024)throw Error('Leica-Datei über 30 MB. Bitte einzeln prüfen.');
+    const rows=l?readLeica(nasDecode(new Uint8Array(await l.file.arrayBuffer())),l.file):[];
+    if(!rows||rows.some(a=>!fieldPoint(a)))throw Error('Leica-Koordinaten bitte in der erweiterten Auswahl prüfen.');
+    let area=info?orderImport(await info.file.text(),true):null;
+    const text=n?nasDecode(new Uint8Array(await n.file.arrayBuffer())):null;
+    if(!p.open||!body.isConnected)return;
+    if(n&&!loadNASText(text,n.file.name))throw Error(F.nasError||'NAS konnte nicht geladen werden.');
+    if(area){
+     const sameBase=n&&n.file.name.replace(/\.(xml|gml|nas)$/i,'')===info.file.name.replace(/\.info\.json$/i,'');
+     const code=sameBase&&fieldNasCode();
+     if(code){
+      const b=MAP.bbox,within=Object.values(area.regions).some(rings=>rings[0].some(([e,n])=>e>=b.minE&&e<=b.maxE&&n>=b.minN&&n<=b.maxN));
+      if(within&&[25832,4647].includes(code)&&confirm('Das Auftragsgebiet passt zur gleichnamigen NAS-Karte. Deren Kartenbezug EPSG:'+code+' für die Auftragsfläche übernehmen?')){
+       area=orderRestore({...area,code})
+      }
+     }
+     F.order=area;orderSync()
+    }
+    if(group&&book().name==='Neuer Auftrag')book().name=group;
+    files=[...new Set([...files,...list])];
+    if(media){
+     docs=[...new Set([...docs.filter(d=>!d.demo),...media.sort((a,b)=>Number(b.type==='riss')-Number(a.type==='riss')).map(x=>x.file)])];
+     docIndex=0;docPage=1;docScale=1
+    }
+    if(l){for(const x of rows)MD.points.push(x);F.layers.points=true;F.layers.names=true;pointView.ids=null;pointView.nas=false;mdChange()}
+    if(n||l||info){stage=l?'Messung':'Bestand';fieldSetRissView(false);if(n)F.layers.nas=true;fieldSyncLayers()}
+    shut();commit();
+    if(media&&!n&&!l&&!info){showDocs(true);return}
+    if(media&&!$f('Docs').hidden)renderDoc();
+    if(n&&!fieldNasCode()){fieldNasNotice();$('fieldLayers').click();return}
+    if(area?.world)orderGo();else if(rows.some(a=>!a.jobHidden))fieldFitPoints();else if(n)fieldFitNas();else if(area)orderGo();
+    if(MAP.loaded&&MD.points.some(a=>a.jobRole))showMatchNotice();
+    if(rows.omitted)msg(rows.omitted+' Referenzen ohne Lage übersprungen.')
+   }catch(e){state.textContent=e.message;state.setAttribute('role','alert')}
+   finally{body.inert=false}
+  }
+ }
+ draw()
+}
+
+function fileList(){return jobTree()}
 function showDocs(force=false){
  if(!docs.length){let p=menu('Feldrisse');entry(p,'folder','Auftragsordner einlesen',go(()=>$f('Folder').click()));entry(p,'file','PDF oder Bild öffnen',go(()=>$f('Files').click()));return}
  if(!$f('Docs').hidden&&force!==true){$f('Docs').hidden=true;layout();return}
@@ -654,21 +1081,50 @@ studioInit=()=>{
  let t=fx(app,'Top');app.prepend(t);fx(main,'Left');fx(main,'Detail');fx(main,'Docs').hidden=true;
  let handle=fx(main,'Handle');handle.textContent='Ⅱ';handle.onpointerdown=e=>handle.setPointerCapture(e.pointerId);handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId)){split=Math.min(60,Math.max(28,100*e.clientX/innerWidth));layout()}};
  fx(document.body,'Menu','','dialog');
- for(const k of ['Folder','Files']){
+ for(const k of ['Folder','Files','Zip','Nas']){
  let input=fx(app,k,'','input');input.type='file';input.multiple=true;input.hidden=true;if(k==='Folder')input.setAttribute('webkitdirectory','');
- input.onchange=()=>{if(input.files.length)receive([...input.files]);input.value=''}
+ if(k==='Zip')input.accept='.zip,application/zip';
+ if(k==='Nas')input.accept='.zip,.gz,.gml,.nas,.xml,.json';
+ input.onchange=()=>{if(input.files.length)receive([...input.files],addTo,k==='Nas');input.value='';addTo=null};
+ input.oncancel=()=>{addTo=null}
  }
  for(const k of ['Legend','Zoom','Dock','Hint','Start','Scale'])fx($('stage'),k,k==='Scale'?'':'float');
- const z=$f('Zoom');ic(z,'layers','Ebenen',click('fieldLayers'));ic(z,'focus','Zum Auftrag',()=>{if(book().pts.length)autoFit();else if(MD.points.length)fieldFitPoints();else if(MAP.loaded)fieldGoNas();else if(F.order)orderGo();else $('fieldLocate').click()});
+ const z=$f('Zoom');const nasBtn=btn(z,'map','NAS',()=>chooseInput('Nas'), 'directNas');nasBtn.title='NAS hinzufügen';nasBtn.setAttribute('aria-label','NAS hinzufügen');ic(z,'layers','Ebenen',click('fieldLayers'));ic(z,'focus','Zum Auftrag',()=>{if(book().pts.length)autoFit();else if(MD.points.length)fieldFitPoints();else if(MAP.loaded)fieldGoNas();else if(F.order)orderGo();else $('fieldLocate').click()});
  for(const [k,f] of [['plus',1.45],['minus',1/1.45]])ic(z,k,k==='plus'?'Vergrößern':'Verkleinern',()=>fieldCenter(s2w(CW/2,CH/2),S.view.zoom*f));
- let p=$f('Start');el(p,'strong','','Riss beginnen');el(p,'small','','Auftrag lokal öffnen oder frei zeichnen');
- act(p,'Auftragsordner öffnen',()=>$f('Folder').click(),'primary');act(p,'NAS oder Auftrags-Info',click('fieldAddNas'));act(p,'Messpunkte laden',importMenu);
- act(p,'Projekt öffnen',click('btnLoad'));act(p,'Leere Skizze',()=>{studioStarted=true;fieldSetRissView(true);fieldCenter(s2w(CW/2,CH/2),2.3);tool('Gebäude')});act(p,'Beispielhaus ausprobieren',demo);
+ let p=$f('Start');el(p,'strong','','Auftrag öffnen');el(p,'small','','NAS, Messdaten und Feldrisse automatisch erkennen');
+ act(p,'Auftragsordner öffnen',()=>chooseInput('Folder'),'primary');
+ act(p,'ZIP-Dateien öffnen',()=>chooseInput('Zip'));
+ act(p,'Einzelne Dateien importieren',()=>chooseInput('Files'));
+ const extra=el(p,'details','quickExtra');el(extra,'summary','','Projekt und weitere Optionen');
+ act(extra,'Projekt öffnen',click('btnLoad'));act(extra,'Messpunkte laden',importMenu);
+ act(extra,'Leere Skizze',()=>{studioStarted=true;fieldSetRissView(true);fieldCenter(s2w(CW/2,CH/2),2.3);tool('Gebäude')});act(extra,'Beispielhaus ausprobieren',demo);
  let toggle=el($('fieldLayer_nas').parentElement.parentElement,'label'),cb=el(toggle,'input');cb.type='checkbox';toggle.append(' Amtliche NAS-Punkte anzeigen');$('fieldLayer_nas').parentElement.after(toggle);
  $('fieldLayers').addEventListener('click',()=>{cb.checked=pointView.nas});
  cb.onchange=()=>{pointView.nas=cb.checked;if(cb.checked){pointView.ids=null;F.layers.nas=true;MAP.layers.punkte=true;fieldSetRissView(false);fieldSyncLayers()}studioSync()};
  let info=fx($('mdDialog'),'Crs');$('mdMapping').before(info);
  new MutationObserver(hintCrs).observe($('mdInfo'),{childList:true,subtree:true});
+ const manual=$('mdFile').onchange;
+ $('mdFile').onchange=async e=>{
+   const f=e.target.files[0];if(!f)return;
+   try{
+    if(/\.zip$/i.test(f.name)){$('mdDialog').close();await receive([f]);return}
+    if(/\.asc$/i.test(f.name)&&/vor der messung/i.test(f.webkitRelativePath||f.name)&&f.size<30000000){
+     const records=(await f.text()).trim().split(/\r?\n/).map(line=>line.trim().split(/\s+/));
+     if(records.every(r=>[4,5].includes(r.length)&&+r[2]>32090000&&+r[2]<32910000&&Number.isFinite(+r[3]))){
+      const rows=records.map(([name,code,e,n,z])=>{
+       const original={name,code,e:+e,n:+n,z:z?+z:null,crs:4647};
+       return {...original,original,cls:'control',jobRole:'control',kind:roles.control,source:f.name,jobHidden:true,id:mdUid()}
+      });
+      $('mdDialog').close();reviewJob(rows,false,f);return
+     }
+    }
+    if(/\.(landxml|xml)$/i.test(f.name)&&f.size<=30*1024*1024){
+     const rows=readLeica(await f.text(),f);
+     if(rows){$('mdDialog').close();reviewJob(rows,false,f);return}
+    }
+    await manual(e)
+   }catch(err){$('mdInfo').textContent=err.message;if(!$('mdDialog').open)alert(err.message)}
+ };
  $('mdFile').addEventListener('change',()=>{$('mdCrs').value=''});
  $('mdImport').addEventListener('click',()=>{pointView.ids=null;pointView.nas=!ownMeasurements().some(fieldPoint);changes=true;info.replaceChildren();studioSync()});
  $('mdDialog').addEventListener('close',studioSync);

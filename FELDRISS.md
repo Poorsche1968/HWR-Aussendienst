@@ -1,3 +1,19 @@
+# HWR Feldriss · Testversion 7
+
+ZIP entpacken und index.html öffnen. Für den automatischen Import den Auftragsordner auswählen oder Vorher- und Nachher-ZIP gemeinsam markieren. Einzeldateien können ebenfalls kombiniert werden. In der Übersicht die Auswahl prüfen und „Auftrag öffnen“ drücken. Bei mehreren Aufträgen oder mehreren möglichen Karten zuerst die richtige Quelle auswählen. Über „Dateien“ oder „Ordner“ lässt sich die Auswahl ergänzen.
+
+„NAS“ rechts auf der Karte ergänzt eine Karte. „Erweiterte Auswahl“ öffnet den Dateibaum, unter anderem für ASC und CSV. Feldrisse stehen nach dem Import unter „Feldrisse vergleichen“ bereit. Der Dateibaum und die Bilder sind sitzungsbezogen. Originaldateien aufbewahren. Vor einem Auftragswechsel das Projekt sichern und ein leeres Projekt öffnen.
+
+Verschlüsselte Archive und 7z bitte separat entpacken. Hinweise in der Übersicht zeigen ausgelassene Dateien. Begrenzung auf 350 MiB entpackte Archivdaten, 128 MiB je Archiveintrag und fünf Verschachtelungsebenen. Die NAS benötigt einen eindeutigen Kartenbezug. Fehlende Angaben unter Ebenen prüfen. Für Auftragsflächen ohne eigenen Bezug den passenden EPSG-Code laut Begleitunterlagen wählen.
+
+# Leica-Import und NAS-Abgleich · Teststand 6
+
+Öffne nach dem Entpacken index.html. Sichere ein laufendes Projekt und beginne für einen neuen Auftrag mit einer leeren Karte. Lade die NAS-Karte und die Leica-XML desselben Auftrags. Die Reihenfolge ist frei. Unter „Meine Messpunkte“ findest du „NAS-Abgleich“. Öffne die Zusammenfassung, um nach Ergebnis oder Punktkennung zu filtern.
+
+Die App vergleicht aktive NAS-Punkte und importierte Punktlagen in UTM 32. Sie entfernt das Zonenpräfix nur für den Vergleich und rundet Ost und Nord auf Millimeter. Bei identischer Kennung oder einer über den Bestand derselben Datei zugeordneten Kontrolle werden die Differenzen angezeigt. „Nur Lage“ bedeutet, dass die Koordinaten übereinstimmen und die Identität offen ist. „Kein Treffer“ kann bei neuen Gebäudepunkten normal sein. Höhen und amtliche Qualitätsgrenzen werden nicht geprüft. Bei unklarem Kartenbezug zuerst die Achsen und das Bezugssystem prüfen.
+
+Für 90001 bis 90004 bleiben Einzelmessungen und gelieferte Mittelwerte getrennt. Unter „Anschluss / Bogenschlag“ kannst du nach Aufstellung oder Referenz suchen. Ältere Projekte behalten ihre bisherigen Zuordnungen. Für einen Vergleich die Original-XML neu in ein leeres Projekt importieren.
+
 # HWR Feldriss · Private Testversion
 
 Die Oberfläche ersetzt die bisherigen Einstiegsschritte in START.md. Unter „Weitere Funktionen“ sind die zusätzlichen HWR-Werkzeuge erreichbar.

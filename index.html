@@ -763,9 +763,9 @@ body:not(.field-legacy) #fieldEditActions{bottom:80px}
   <div class="md-body">
     <section>
       <label class="md-file">Messdatei auswählen
-        <input id="mdFile" type="file" accept=".csv,.txt,.asc,.xyz,.xml,.landxml,text/plain,text/csv,application/xml,text/xml">
+        <input id="mdFile" type="file" accept=".zip,.csv,.txt,.asc,.xyz,.xml,.landxml,text/plain,text/csv,application/xml,text/xml">
       </label>
-      <p class="hint">CSV, TXT, ASC, XYZ oder XML mit Punktdatensätzen. Die Datei bleibt im Browser.</p>
+      <p class="hint">ZIP, Leica-XML, CSV, TXT, ASC oder XYZ. Die Datei bleibt im Browser.</p>
       <div class="md-grid">
         <label>Trennzeichen<select id="mdSep"><option value="auto">Automatisch</option><option value=";">Semikolon</option><option value=",">Komma</option><option value="tab">Tabulator</option><option value="space">Leerraum</option></select></label>
         <label>Erste Zeile<select id="mdHeader"><option value="auto">Automatisch</option><option value="yes">Spaltenüberschriften</option><option value="no">Daten</option></select></label>
@@ -2108,6 +2108,15 @@ function extractGeom(fe,swap,meta){
   }
   return {polys,lines,pts};
 }
+function nasHeaderCodes(text){
+ const codes=new Set();
+ for(const [block] of text.matchAll(/<(?:[\w.-]+:)?AA_Koordinatenreferenzsystemangaben\b[^>]*>[\s\S]*?<\/(?:[\w.-]+:)?AA_Koordinatenreferenzsystemangaben\s*>/g)){
+  if(!/<(?:[\w.-]+:)?standard>\s*(?:true|1)\s*<\//i.test(block))continue;
+  const ref=block.match(/<(?:[\w.-]+:)?crs\b[^>]*\bhref\s*=\s*['"]([^'"]+)/)?.[1];
+  if(ref)codes.add(gnEpsg(ref)||ref)
+ }
+ return [...codes]
+}
 function parseNAS(text){
   const t0=performance.now();
   if(/<!DOCTYPE\s/i.test(text))throw new Error('NAS mit DTD wird nicht eingelesen. Bitte eine NAS-Datei ohne DTD exportieren.');
@@ -2115,6 +2124,14 @@ function parseNAS(text){
   const perr=doc.getElementsByTagName('parsererror');
   if(perr.length) throw new Error('Die Datei ist kein gültiges XML.');
   const swap=MAP.swapEN, geoMeta={refs:new Set(),missing:false,scope:new WeakMap()};
+  const defaults=new Set();
+  for(const entry of doc.getElementsByTagNameNS('*','AA_Koordinatenreferenzsystemangaben')){
+   const standard=entry.getElementsByTagNameNS('*','standard')[0]?.textContent.trim();
+   const crs=entry.getElementsByTagNameNS('*','crs')[0];
+   const ref=crs?.getAttributeNS('http://www.w3.org/1999/xlink','href')||crs?.getAttribute('xlink:href');
+   if(ref&&['true','1'].includes(standard))defaults.add(gnEpsg(ref)||ref)
+  }
+  if(defaults.size===1&&fieldCompatible([...defaults][0]))geoMeta.defaultCode=[...defaults][0];
   const candidates=new Set();
   const isFeature=element=>/^(AX_|AP_)/.test(element.localName);
   for(const tag of ['member','featureMember'])for(const member of doc.getElementsByTagNameNS('*',tag)){
@@ -2300,6 +2317,7 @@ function loadNASText(text,fileName,axis=null){
     if(F.mode&&!fieldNasCode())toast('NAS eingelesen. Kartenbezug unter Ebenen prüfen.','warn',5500);
     else toast('Karte geladen: '+res.feats.length+' Objekte in '+nf(res.dt/1000,2)+' s','ok',4200);
     pushHist(); status(); requestRender();
+    window.hwrMatchNotice?.();
   }catch(err){
     MAP.swapEN=previousSwap;
     $('swapEN').checked=previousSwap;
@@ -2345,7 +2363,7 @@ function nasZipCrc(bytes){
   }
   return (crc^-1)>>>0;
 }
-async function nasZipFile(bytes){
+async function nasZipFile(bytes,folder=false){
   const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const valid=(offset,end)=>offset>=0&&end<=bytes.length&&offset<=end;
   const broken=()=>new Error('Das ZIP-Archiv ist beschädigt oder verwendet ein nicht unterstütztes ZIP-Format.');
@@ -2365,20 +2383,23 @@ async function nasZipFile(bytes){
     const nameStart=cursor+46,nameEnd=nameStart+data.getUint16(cursor+28,true);
     const next=nameEnd+data.getUint16(cursor+30,true)+data.getUint16(cursor+32,true);
     if(next>directoryEnd)throw broken();
-    const name=new TextDecoder().decode(bytes.subarray(nameStart,nameEnd)).split(/[\\/]/).at(-1);
-    if(/(?:\.(nas|xml|gml)|\.info\.json)(?:\.gz)?$/i.test(name)&&!/^(?:\._|.*metadat)/i.test(name)){
-      choices.push({name,flags:data.getUint16(cursor+8,true),method:data.getUint16(cursor+10,true),
+    const path=new TextDecoder().decode(bytes.subarray(nameStart,nameEnd));const name=path.split(/[\\/]/).at(-1);
+    if(folder&&name||/(?:\.(nas|xml|gml)|\.info\.json)(?:\.gz)?$/i.test(name)&&!/^(?:\._|.*metadat)/i.test(name)){
+      choices.push({name,path,flags:data.getUint16(cursor+8,true),method:data.getUint16(cursor+10,true),
         crc:data.getUint32(cursor+16,true),size:data.getUint32(cursor+20,true),
         length:data.getUint32(cursor+24,true),local:data.getUint32(cursor+42,true)});
     }
     cursor=next;
   }
+  if(folder)return choices.map(item=>({...item,read:()=>unpack(item)}));
   const files=choices.filter(entry=>!/\.info\.json(?:\.gz)?$/i.test(entry.name));
   const nas=files.filter(entry=>/\.nas(?:\.gz)?$/i.test(entry.name));
   const candidates=nas.length?nas:files.length?files:choices;
   if(!candidates.length)throw new Error('Das ZIP enthält keine NAS-, XML-, GML- oder Auftrags-Info-Datei.');
   if(candidates.length!==1)throw new Error('Das ZIP enthält mehrere mögliche NAS-Dateien. Bitte entpacken und den gewünschten Bestandsauszug einzeln laden.');
-  const {name,flags,method,crc,size,length,local}=candidates[0];
+  return unpack(candidates[0]);
+  async function unpack(item){
+  const {name,flags,method,crc,size,length,local}=item;
   if(flags&1)throw new Error('Das ZIP ist verschlüsselt. Bitte zuerst entpacken.');
   if(length>NAS_MAX_BYTES)throw new Error('Die NAS-Datei im ZIP ist größer als 128 MB.');
   if(local+30>start||data.getUint32(local,true)!==0x04034b50)throw broken();
@@ -2389,6 +2410,7 @@ async function nasZipFile(bytes){
   const content=method===0?compressed:await nasDecompress(compressed,'deflate-raw',length);
   if(content.length!==length||nasZipCrc(content)!==crc)throw broken();
   return {bytes:content,name};
+  }
 }
 function nasDecode(bytes){
   if(bytes[0]===0xff&&bytes[1]===0xfe||bytes[0]===60&&bytes[1]===0)return new TextDecoder('utf-16le',{fatal:true}).decode(bytes);
@@ -3279,7 +3301,7 @@ function gnNasScope(node,scope){
   return code;
 }
 function gnReadMapRef(el,meta){
-  const code=gnNasScope(el,meta.scope);
+  const code=gnNasScope(el,meta.scope)??meta.defaultCode??null;
   if(code===null)meta.missing=true;
   else meta.refs.add(code);
 }
@@ -4426,7 +4448,7 @@ function orderSync(){
     input.disabled=!order.world||!order.world[key];
   }
 }
-function orderImport(text){
+function orderImport(text,previewOnly=false){
   if(!F.mode)throw new Error('Die Auftrags-Info kann in der Kartenansicht geöffnet werden. Bitte zunächst ein Außendienst-Projekt öffnen.');
   let document;
   try{document=JSON.parse(text);}
@@ -4439,6 +4461,7 @@ function orderImport(text){
   const order=orderRestore({regions:polygons,visible:{ANTRAGSGEBIET:true,BBOX:!polygons.ANTRAGSGEBIET&&!!polygons.BBOX,
     BBOX_AP:!polygons.ANTRAGSGEBIET&&!polygons.BBOX}});
   if(!order)throw new Error('Keine gültigen Flächen für ANTRAGSGEBIET, BBOX oder BBOX_AP gefunden.');
+  if(previewOnly)return order;
   F.order=order;
   if(!$('fieldLayersDialog').open)$('fieldLayers').click();
   else orderSync();
@@ -4603,7 +4626,7 @@ function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.c
   if(!points)return result;
   for(const p of MD.points){
     const w=fieldPoint(p);
-    if(w&&(printing||pointVisible(p))&&!p.sketchOnly&&(!p.gps||(!printing&&MD.sketch?.gps)))result.points.set(p.id,{...w,name:[names?p.name:'',codes?p.code:'',MD.quality?'GST '+(p.gst||'–')+' VW '+(p.vw||'–'):''].filter(Boolean).join(' · ')});
+    if(w&&(printing?!p.jobHidden:pointVisible(p))&&!p.sketchOnly&&(!p.gps||(!printing&&MD.sketch?.gps)))result.points.set(p.id,{...w,name:[names?p.name:'',codes?p.code:'',MD.quality?'GST '+(p.gst||'–')+' VW '+(p.vw||'–'):''].filter(Boolean).join(' · ')});
   }
   for(const line of MD.lines){
     const vertices=line.ids.map(id=>result.points.get(id));

@@ -88,3 +88,52 @@ body:not(.field-legacy) #fxCrs button{width:100%;margin-bottom:12px}
 .fx .sourceResults .entry{border-bottom:1px solid var(--border);border-radius:0}
 .fx .sourceResults small{max-width:60%;overflow-wrap:anywhere}
 @media(max-width:370px){#fxLegend button{padding:5px 6px;font-size:11px;gap:4px}}
+dialog.jobReview{padding:0;background:var(--surface);color:var(--ink);border:1px solid var(--border);width:min(980px,96vw);height:min(740px,94dvh);max-width:96vw;max-height:94dvh;border-radius:22px;box-shadow:var(--shadow);overflow:hidden}
+dialog.jobReview[open]{display:flex;flex-direction:column}
+.jobReview::backdrop{background:#10182b80;backdrop-filter:blur(6px)}
+.jobReview header,.jobReview footer,.jobRow,.jobBody{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.jobReview header,.jobReview footer{padding:12px 20px;border-bottom:1px solid var(--border);font-size:16px}
+.jobReview footer{border-top:1px solid var(--border);border-bottom:none}
+.jobReview button,.jobReview summary{border:none;background:none;cursor:pointer;min-height:42px;padding:9px;color:var(--active);font:inherit;text-align:left;overflow-wrap:anywhere;white-space:normal;height:auto}
+.jobReview .accept{background:#076ceb;color:white;border-radius:13px;font-weight:600;padding:12px 20px}
+.jobBody{flex:1;min-height:0;align-items:stretch;gap:0}
+.jobBody aside,.jobBody section{padding:18px;overflow:auto;min-width:0}
+.jobBody section{flex:1}
+.jobBody aside{width:31%;background:var(--quiet)}
+.jobBody aside button{display:block;width:100%}
+.jobBody details{padding-left:9px}
+.jobBody aside details button{color:var(--ink)}
+.jobBody summary{font-weight:600;color:var(--ink)}
+.jobBody aside button:hover,.jobBody aside .chosen,.jobRow:hover{background:var(--active-soft);border-radius:11px}
+.jobRow{border-bottom:1px solid var(--border);padding:9px 5px}
+.jobRow>button,.jobRow>div{flex:1;color:var(--ink);min-width:0;font-size:16px;font-weight:600;display:block}
+.jobReview small{display:block;font-size:13px;color:var(--muted);font-weight:400;margin:5px 0;overflow-wrap:anywhere}
+.jobReview input[type=checkbox]{width:22px;height:22px;accent-color:#087aff;flex:none}
+.jobReview select,.jobReview input:not([type=checkbox]){background:var(--quiet);color:var(--ink);max-width:100%;padding:9px;border-radius:9px}
+.jobReview h3{font-size:19px;margin:12px 0}
+.jobHint,.jobWarn{background:var(--quiet);padding:12px;line-height:1.45;border-radius:12px}.jobWarn{background:#ffdeaa;color:#642b06}
+.jobReview.empty aside{width:100%}.jobReview.empty section,.jobReview header button:first-child{display:none}
+@media(max-width:720px){.jobReview:not(.empty):not(.treeOpen) aside,.jobReview.treeOpen section{display:none}.jobReview.treeOpen aside{width:100%}.jobReview:not(.empty) header button:first-child{display:block}.jobReview header,.jobReview footer,.jobBody section{padding:10px;font-size:14px;gap:4px}.jobRow{gap:6px}.jobRow>button{font-size:15px}.jobReview header strong{margin:auto}}
+/* NAS-Abgleich */
+.jobReview .nasCheck{margin:12px 0;padding:12px;background:var(--quiet);border-radius:12px;overflow-wrap:anywhere}
+.nasCheck summary{cursor:pointer;font-weight:600;line-height:1.45}
+.nasCheck small,.nasCheck strong{display:block;margin:6px 0;line-height:1.45}
+.nasCheck select,.nasCheck input{width:100%;margin:4px 0;font-size:1rem}
+.nasCheck>div{max-height:38vh;overflow:auto;overscroll-behavior:contain}
+.nasCheck strong{border-top:1px solid #8885;padding-top:8px}
+
+#fxStart>small,.quickJob small{display:block;color:var(--muted);overflow-wrap:anywhere;line-height:1.45;font-size:.86rem}
+#fxStart>small{margin:6px 0 18px}
+.quickExtra summary,.quickJob summary{cursor:pointer;padding:14px 0;color:var(--active);font-size:.93rem}
+#fxZoom .directNas{color:var(--active);font-size:.88rem;padding:8px;display:flex;flex-direction:column;gap:2px}
+#fxZoom .directNas svg{width:19px;height:19px}
+.quickJob{margin-top:12px}
+.quickJob .jobNumber{display:block;font-size:1.45rem;margin:10px 0}
+.quickRow{padding:10px 0;border-bottom:1px solid var(--border);font-size:1rem}
+.quickRow input[type=checkbox]{width:23px;height:23px;min-height:23px;accent-color:#096bea;flex:none}
+.quickJob select{width:100%;margin:7px 0;min-width:0;font-size:1rem}
+.quickJob .fl>button{flex:1;padding:10px 5px}
+.quickJob>.fl{margin-top:12px}
+.quickStatus{color:var(--muted);font-size:.94rem;margin:10px 0;overflow-wrap:anywhere}
+.quickStatus[role=alert]{color:var(--red)}
+@media(max-width:680px){#fxZoom button:nth-child(3){display:flex}}
