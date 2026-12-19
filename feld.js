@@ -1,0 +1,691 @@
+const paths={back:'M15 5l-7 7 7 7',more:'M4 12h.2M12 12h.2M20 12h.2',share:'M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2',undo:'M8 5 2 11l6 6M2 11h11q9 0 8 9',layers:'m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',plus:'M4 12h16M12 4v16',minus:'M4 12h16',focus:'M12 1v5m0 12v5M1 12h5m12 0h5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 12h.1',point:'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 1v3m0 16v3M1 12h3m16 0h3',line:'M6 17 17 6M2 17h5v5H2zm15-15h5v5h-5z',home:'M3 21V9l9-7 9 7v12zM9 21v-8h6v8',ruler:'m2 15 13-13 7 7L9 22zM6 11l3 3m0-6 2 2m1-5 3 3',pen:'M4 16 17 3q2-2 4 2l-13 14-6 2zM14 6l4 4',select:'M4 3l16 9-7 1 5 7-3 2-5-8-4 5z',link:'M10 14l4-4M7 11 4 14a4 4 0 0 0 6 6l4-4m-4-8 4-4a4 4 0 0 1 6 6l-3 3',file:'M5 2h9l5 5v15H5zM14 2v6h5M9 13h6m-6 4h6',folder:'M2 6q0-2 2-2h6l3 3h7q2 0 2 2v10H2zM2 10h20',map:'M3 5l6-3 6 3 6-3v17l-6 3-6-3-6 3zM9 2v17m6-14v17',check:'M4 12l5 5L20 6',close:'M6 6l12 12M6 18 18 6',split:'M2 4h20v16H2zM11 4v16',arrow:'M3 12h17m-6-6 6 6-6 6',sat:'M6 6l12 12M2 8l6-6 4 4-6 6zm10 10 6-6 4 4-6 6zM3 15q6 0 6 6M3 19q2 0 2 2',right:'M5 3v16h16M5 13h6v6',battery:'M2 7h18v10H2zM23 11v2M5 10h12v4H5z'}
+let studioStarted=false;
+const pointView={ids:null,nas:true};
+function pointVisible(pt){return pt.nas?pointView.nas:!pointView.ids||pointView.ids.has(pt.id)}
+const book=()=>MD.sketch??={pts:[],edges:[],groups:[],name:'Neuer Auftrag',gps:false};
+let studioPaint,studioTap,studioInit,studioDismiss,studioReset,studioRender,studioGrid,studioMeasurements,studioSync;
+(()=>{
+const $f=k=>document.getElementById('fx'+k), el=(p,t,c='',s='')=>{let v=document.createElement(t);v.className=c;v.textContent=s;p.append(v);return v},
+ div=(p,c='',s)=>el(p,'div',c,s), icon=(b,k)=>{if(!k)return;let v=document.createElement('span');v.style.display='flex';v.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+(k==='more'?3.5:1.8)+'" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';b.append(v)},
+ btn=(p,k,t,fn,c='')=>{let b=el(p,'button',c);b.type='button';icon(b,k);if(t)el(b,'span','',t);b.onclick=fn;return b},
+ ic=(p,k,t,fn)=>{const b=btn(p,k,'',fn,'ico');b.title=t;b.setAttribute('aria-label',t);return b},
+ entry=(p,k,t,fn,val='',on=false)=>{let b=btn(p,k,t,fn,'entry'+(on?' on':''));if(val)el(b,'small','',val);return b},
+ act=(p,t,fn,c='')=>btn(p,'',t,fn,'wide '+c), cap=(p,t)=>div(p,'cap',t), note=(p,t)=>div(p,'note',t),
+ data=(p,k,v)=>{let r=div(p,'fl data');el(r,'small','',k);return el(r,'b','',v)},
+ inp=(p,t,val='',numeric=false)=>{let i=el(el(p,'label','',t),'input');i.value=val;if(numeric)i.inputMode='decimal';return i},
+ sel=(p,t,items,val)=>{let i=el(t?el(p,'label','',t):p,'select');items.forEach(a=>i.add(Array.isArray(a)?new Option(a[1],a[0]):new Option(a,a)));if(val!=null)i.value=val;return i},
+ title=(p,t,fn)=>{p.replaceChildren();let r=div(p,'fl');el(r,'strong','grow',t);ic(r,'close','Schließen',fn);return p},
+ near=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), pos=id=>book().pts.find(a=>a.id===id), side=id=>book().edges.find(a=>a.id===id),
+ m=v=>nf(v,2)+' m', len=e=>near(pos(e.a),pos(e.b))/2, msg=t=>toast(t,'warn',3200),
+ mob=()=>innerWidth<=680, wide=()=>innerWidth>=1250, getP=()=>workPoints().filter(p=>fieldPoint(p)), findP=id=>workPoints().find(p=>p.id===id);
+let active='Auswahl',stage='Riss',old=false,rightOpen=false,leftOpen=true,split=38,docs=[],files=[],docIndex=0,docPage=1,docScale=1,docRev=0,pdfCache=null;
+let chain=[],pointer=null,dashes=[],dash='solid',angle=90,assign=null,target=null,preview=null,groupId=null,changes=false,unloaded=false,gridOn=true;
+const menu=t=>{let p=$f('Menu');title(p,t,()=>p.close());if(!p.open)p.showModal();p.scrollTop=0;return p},
+ shut=()=>$f('Menu').close(),go=fn=>()=>{shut();fn()},click=id=>go(()=>$(id).click());
+function layout(){
+ let docsOn=!$f('Docs').hidden;
+ let left=wide()&&leftOpen&&!docsOn,right=rightOpen&&!mob();
+ $f('Left').hidden=!left;$f('Detail').hidden=!rightOpen;$f('Handle').hidden=!docsOn;
+ const st=document.body.style;st.setProperty('--left',left?'246px':'0px');st.setProperty('--right',right?(innerWidth<925?'268px':'308px'):'0px');st.setProperty('--split',docsOn&&!mob()?split+'%':'0px');
+ requestAnimationFrame(()=>resize());
+}
+function detail(t){
+ preview=null;
+ $f('Detail').oninput=null;
+ $('toasts').replaceChildren();
+ if(!mob()&&innerWidth<1150)$f('Docs').hidden=true;
+ rightOpen=true;$f('Detail').style.maxHeight='';layout();let p=title($f('Detail'),t,()=>{studioDismiss();toolbar()});p.scrollTop=0;return p
+}
+studioDismiss=()=>{if(active==='Maßkette')active='Auswahl';dimStart=null;if($f('Detail')&&rightOpen&&mob()&&book().pts.length&&book().pts.length<=30)refitSoon();preview=null;target=null;assign=null;rightOpen=false;pointer=null;chain=[];dashes=[];if($f('Detail')){layout();toolbar();requestRender()}};
+studioReset=()=>{pointView.ids=null;pointView.nas=true;studioDismiss();active='Auswahl';files=[];docs=[];$f('Docs').hidden=true;studioStarted=true;groupId=null;changes=false;layout()};
+function commit(){studioStarted=true;changes=true;pushHist();studioSync();requestRender()}
+function done(){studioDismiss();commit()}
+function autoFit(){
+ let ps=book().pts.map(a=>preview?.moves?.get(a.id)||a);
+ if(ps.length>1&&fieldBounds(ps).w>2000&&book().pts.some(n=>n.ref)&&book().pts.some(n=>!n.ref)){
+ const still=book().pts.filter(n=>!n.ref);if(still.length)ps=still
+ }
+ if(!ps.length)return MD.points.some(fieldPoint)?fieldFitPoints():fieldGoNas();
+ const avail=CH-(mob()&&rightOpen?Math.min($f('Detail').offsetHeight,CH*.55):0);
+ const b=fieldBounds(ps),k=Math.max(.001,Math.min((CW-102)/Math.max(b.w,8),Math.max(65,avail-(rightOpen&&mob()?120:220))/Math.max(b.h,8)));
+ fieldCenter({x:b.x+b.w/2,y:b.y+b.h/2+16/k},Math.min(6,k/PX_PER_MM));if(mob()&&rightOpen)S.view.oy-=(CH-avail)/2-12
+}
+function refitSoon(){
+ requestAnimationFrame(()=>{resize();if(book().pts.length)autoFit()})
+}
+function newPt(w,ref,existing=old){
+ let n=book().pts.length,p={id:nid(),x:w.x,y:w.y,name:ref?.name||((n<26)?String.fromCharCode(65+n):'S'+(n+1)),old:existing,ref:ref?.id};
+ book().pts.push(p);return p
+}
+function newEdge(a,b,style=dash,existing=old){
+ let e={id:nid(),a:a.id,b:b.id,dash:style,old:existing};book().edges.push(e);return e
+}
+function group(pts,edges,name,num='',code='',existing=old){
+ let g={id:nid(),ids:pts.map(p=>p.id),walls:edges.map(e=>e.id),name,num,code,old:existing};book().groups.push(g);groupId=g.id;return g
+}
+function demo(){
+ if(book().pts.length||MD.points.length||MAP.loaded||F.order||S.objects.length)return msg('Beispiel nur in einem leeren Auftrag öffnen.');
+ studioStarted=true;F.layers.online=false;fieldSetRissView(true);book().name='26-40-23 · Beispiel';const origin=fieldWorld(549000,5802000),w=(x,y)=>({x:origin.x+x*2,y:origin.y+y*2});
+ let pts=[[0,0],[3,0],[3,4],[0,4],[-6,-2],[0,-2],[0,6],[-6,6]].map(([x,y],i)=>newPt(w(x,y),null,i>=4));
+ const ring=(ps,existing)=>ps.map((a,i)=>newEdge(a,ps[(i+1)%4],'solid',existing));
+ group(pts.slice(4),ring(pts.slice(4),true),'Wohnhaus','12','GFK 1000',true);
+ group(pts.slice(0,4),ring(pts.slice(0,4),false),'Anbau','','',false);
+ [[0,0],[5,0],[5.02,4.01]].forEach(([x,y],i)=>MD.points.push({id:nid(),name:String(101+i),...fieldGrid(w(x,y)),crs:25832,code:'GE',kind:'Gebäudepunkt',source:'Beispiel',example:true}));
+ F.layers.points=false;F.layers.codes=false;fieldSyncLayers();mdList();docs=[{name:'Beispiel · Blatt 03',demo:true}];commit();setTimeout(autoFit,60);toast('Tippe auf die obere rote Wand und gib 5,00 m ein.','ok')
+}
+function top(){
+ let t=$f('Top');t.replaceChildren();ic(t,'folder','Auftrag',project);
+ let name=div(t);name.id='fxBrand';el(name,'strong','',innerWidth<590?'Feldriss':'HWR Feldriss');el(name,'small','',book().name);div(t,'grow');
+ let tabs=div(t);tabs.id='fxTabs';
+ for(let a of ['Bestand','Riss','Messung','Prüfung'])btn(tabs,'',a,()=>phase(a),stage===a?'on':'');
+ ic(t,'undo','Rückgängig',()=>{undo();studioSync()});
+ let b=btn(t,'split',innerWidth>1120?'Feldrisse':'',showDocs,'ico');if(innerWidth>1120)b.className='';b.title='Feldrisse';
+ ic(t,'share','Sichern und ausgeben',output).id='fxSave';ic(t,'more','Weitere Funktionen',options)
+}
+function phase(a){
+ if(chain.length&&!confirm('Offenen Entwurf verwerfen?'))return;shut();studioDismiss();stage=a;tool('Auswahl');
+ if(a==='Bestand'){pointView.ids=null;pointView.nas=true;fieldSetRissView(false);F.layers.nas=true;fieldSyncLayers();if(!MAP.loaded&&!F.layers.online)$('fieldLayers').click()}
+ if(a==='Riss')fieldSetRissView(true);
+ if(a==='Messung'){F.layers.points=true;fieldSyncLayers();tool('Zuordnen')}
+ if(a==='Prüfung')review();
+ studioSync()
+}
+function sidebar(){
+ let l=$f('Left');l.replaceChildren();el(l,'strong','',book().name);cap(l,'Unterlagen');
+ entry(l,'map','Liegenschaftskarte',()=>phase('Bestand'));entry(l,'folder','Feldrisse',showDocs,String(docs.length));entry(l,'point','Meine Messpunkte',()=>measurementBrowser(),String(ownMeasurements().length));entry(l,'file','Messdaten laden',importMenu);
+ cap(l,'Gebäude');for(const g of book().groups)entry(l,'home',g.name,()=>building(g),g.num||g.ids.filter(id=>pos(id)?.ref).length+' / '+g.ids.length,g.id===groupId);
+ entry(l,'plus','Gebäude zeichnen',()=>tool('Gebäude'));
+ cap(l,'Kartenebenen');entry(l,'layers','Ebenen',click('fieldLayers'));entry(l,'point','Messpunkte',()=>{F.layers.points=!F.layers.points;fieldSyncLayers();studioSync()},F.layers.points?'An':'Aus');
+ entry(l,'sat','GNSS',gpsMenu,book().gps?'An':'Aus');entry(l,'right','Berechnen',calculate);
+ cap(l,'Projekt');entry(l,'share','Projekt sichern',save);el(l,'small','',changes?'Änderungen noch nicht gesichert':'Lokale Arbeitskopie')
+}
+function toolbar(){
+ let dock=$f('Dock');dock.replaceChildren();
+ ['Auswahl','Punkt','Linie','Gebäude','Maß','Zuordnen','Stift'].forEach((t,i)=>btn(dock,['select','point','line','home','ruler','link','pen'][i],t,()=>tool(t),active===t?'on':''));
+ let h=$f('Hint');h.replaceChildren();h.hidden=rightOpen||active==='Auswahl';
+ if(active==='Maßkette'){
+  el(h,'span','',dimStart?'Ab '+pos(dimStart).name+' · Endpunkt wählen':'Startpunkt wählen');
+  btn(h,'close','',()=>tool('Auswahl'))
+ }else if(active==='Maß'&&!h.hidden){
+  el(h,'span','','Wand antippen');btn(h,'ruler','Maßkette',()=>beginDimension(),'primary')
+ }else if(active==='Linie'||active==='Gebäude'){
+  let a=sel(h,'',[['solid','Linie'],['dash','Gestrichelt'],['dot','Gepunktet']],dash);a.onchange=()=>dash=a.value;
+  let b=sel(h,'',[[90,'90°'],[45,'45°'],[0,'Frei']],angle);b.onchange=()=>angle=+b.value;
+  if(chain.length){btn(h,'undo','',()=>{chain.pop();dashes.pop();toolbar();requestRender()});btn(h,'',active==='Linie'?'Fertig':'Schließen',()=>finish(active==='Gebäude'),'primary')}
+  else el(h,'span','','Startpunkt setzen');
+ }else if(active==='Stift'){btn(h,'','Stiftoptionen',click('btnPanel'));btn(h,'','Fertig',()=>tool('Auswahl'))}
+ else if(!h.hidden)el(h,'span','',({Versetzen:'Neue Lage antippen',Punkt:'Punkt auf der Karte setzen',Maß:'Wand oder Maß antippen',Zuordnen:assign?'Jetzt Messpunkt wählen':'Skizzenecke wählen'})[active]||'');
+ let legend=$f('Legend');legend.replaceChildren();['Bestand','Neu'].forEach((t,i)=>btn(legend,'',t,()=>{old=i===0;toolbar()},old===(i===0)?'on':''));
+ if(MD.points.length||MAP.loaded){
+  const b=btn(legend,'',pointView.ids?'Filter · '+MD.points.filter(pointVisible).length:'Meine · '+ownMeasurements().length,()=>measurementBrowser(),'mineButton');
+  b.title='Meine Messpunkte';b.setAttribute('aria-label','Meine Messpunkte')
+ }
+}
+function tool(t){
+ if(chain.length&&!confirm('Offenen Entwurf verwerfen?'))return;
+ studioDismiss();active=t;workControl=false;setTool(t==='Stift'?'pen':'hand');S.sel.clear();
+ if(t==='Zuordnen'){stage='Messung';if(ownMeasurements().length)pointView.nas=false;F.layers.points=true;fieldSyncLayers();linkList()}
+ else if(!['Auswahl','Stift'].includes(t))stage=F.rissView?'Riss':'Bestand';
+ if(t==='Gebäude'||t==='Linie'||t==='Punkt'){studioStarted=true;F.layers.drawing=true;if(S.view.zoom<.55)fieldCenter(s2w(CW/2,CH/2),1.85)}
+ studioSync()
+}
+studioSync=()=>{if(!$f('Top'))return;top();sidebar();toolbar();layout();requestRender()};
+function save(){shut();fieldSave();changes=false;sidebar()}
+function output(){const p=menu('Sichern und ausgeben');entry(p,'share','Projekt als JSON sichern',save);entry(p,'file','Druckvorschau · PDF oder PNG',go(()=>{F.print.center=null;fieldPrintOpen()}));entry(p,'point','Messpunkte als CSV',go(mdCsv));note(p,'GNSS-Anschlusspunkte bleiben aus dem Riss ausgeblendet. Alte PDF- und Bilddateien bitte beim nächsten Öffnen erneut auswählen.')}
+function project(){const p=menu('Auftrag');let i=inp(p,'Auftragsnummer oder Name',book().name);i.onchange=()=>{book().name=i.value.trim()||'Auftrag';commit()};
+ entry(p,'folder','Auftragsordner einlesen',go(()=>$f('Folder').click()));entry(p,'file','Dateien auswählen',go(()=>$f('Files').click()));if(files.length)entry(p,'folder','Auftragsdateien',fileList,String(files.length));
+ entry(p,'map','NAS oder Auftrags-Info',click('fieldAddNas'));entry(p,'point','Messdaten importieren',importMenu);entry(p,'split','Feldrisse vergleichen',go(showDocs));
+ cap(p,'Projekt');entry(p,'share','Sichern und ausgeben',output);entry(p,'file','Projekt öffnen',go(()=>{if(!changes||confirm('Ungesicherte Änderungen beim Öffnen ersetzen?'))$('btnLoad').click()}));
+ entry(p,'plus','Leeres Projekt',go(()=>{if(!changes||confirm('Ungesicherte Änderungen verwerfen?')){changes=false;location.reload()}}))
+}
+function options(){let p=menu('Werkzeuge');if(innerWidth<=850)for(let a of ['Bestand','Riss','Messung','Prüfung'])entry(p,'map',a,()=>phase(a),'',stage===a);
+ entry(p,'layers','Ebenen und Hintergrund',click('fieldLayers'));entry(p,'home','Zur Skizze',go(autoFit));if(MD.points.length)entry(p,'point','Zu Messpunkten',()=>focusMeasurements(ownMeasurements()));if(MAP.loaded)entry(p,'map','Zu NAS',go(fieldGoNas));if(F.order)entry(p,'map','Zum Auftrag',go(orderGo));entry(p,'map',F.rissView?'Karte einblenden':'Nur Riss anzeigen',go(()=>fieldSetRissView(!F.rissView)));
+ entry(p,'point','Alle Punkte',go(()=>allPoints()));entry(p,'right','Berechnen',calculate);entry(p,'sat','GNSS und Mittelbildung',gpsMenu);entry(p,'ruler','Wandmaße prüfen',go(review));entry(p,'home','Gebäude',go(buildingList));
+ entry(p,'focus','Standort',click('fieldLocate'));entry(p,'share','Sichern und ausgeben',output);entry(p,'undo','Wiederholen',go(()=>{redo();studioSync()}));
+ entry(p,'pen','Zeichenoptionen',click('btnPanel'));entry(p,'pen','Mit Finger zeichnen',()=>{fieldSetFingerDrawing(!$('fieldFingerDrawing').checked,true);options()},$('fieldFingerDrawing').checked?'An':'Aus');
+ entry(p,'map',fieldUi.dark?'Heller Modus':'Dunkler Modus',go(()=>fieldSetTheme(!fieldUi.dark)));
+ if(wide())entry(p,'split','Seitenleiste umschalten',go(()=>{leftOpen=!leftOpen;layout()}));
+ entry(p,'more','Weitere HWR-Werkzeuge',extra)
+}
+function extra(){let p=menu('Weitere Werkzeuge');for(const b of $('toolbar').querySelectorAll('button[data-tool]'))entry(p,'pen',b.title||b.textContent,go(()=>{tool('Auswahl');setTool(b.dataset.tool)}));entry(p,'ruler','Maßkette und Risseinstellungen',click('rissMenuOpen'));entry(p,'file','Plotbox',go(()=>{tool('Auswahl');setTool('plotbox')}))}
+const xy=(p)=>({x:p.x,y:p.y}), add=(p,v,t=1)=>({x:p.x+t*v.x,y:p.y+t*v.y}), dif=(a,b)=>({x:a.x-b.x,y:a.y-b.y}), dot=(a,b)=>a.x*b.x+a.y*b.y, unit=(a,b)=>{let l=near(a,b)||1;return{x:(b.x-a.x)/l,y:(b.y-a.y)/l}}, normal=u=>({x:-u.y,y:u.x});
+let dimHits=[],dimStart=null;
+function stations(d,get){
+ const a=get(d.a),b=get(d.b);
+ if(!a||!b||near(a,b)<.002)return null;
+ const v=unit(a,b),n=normal(v),length=near(a,b);
+ const points=[{id:d.a,t:0}];
+ for(const p of book().pts){
+  if(p.id===d.a||p.id===d.b)continue;
+  const delta=dif(get(p.id),a),t=dot(delta,v);
+  if(t>.002&&t<length-.002&&Math.abs(dot(delta,n))<=.002)points.push({id:p.id,t});
+ }
+ points.push({id:d.b,t:length});points.sort((x,y)=>x.t-y.t);
+ return {a,b,v,n,length,points:points.filter((p,i)=>!i||p.t-points[i-1].t>.002)}
+}
+function drawDimensions(c,get,sz,print,black,red,bg){
+ if(!print)dimHits=[];
+ for(const d of book().dimensions||[]){
+  const geo=stations(d,get);if(!geo)continue;
+  const {a,b,v,n,length,points}=geo,color=pos(d.a).old?black:red;
+  const out=d.flip?1:-1,offset=(d.gap||3)*sz*out;
+  const from=add(a,n,offset),to=add(b,n,offset),rot=Math.atan2(v.y,v.x)+(out>0?Math.PI:0);
+  stroke(c,from,to,color,sz*.075);
+  if(!print)dimHits.push({d,a:from,v,length});
+  let prev=-Infinity,lane=0;
+  for(const {t,id} of points){
+   const tick=add(from,v,t);
+   stroke(c,add(tick,n,-sz*.32),add(tick,n,sz*.32),color,sz*.085);
+   lane=t-prev<sz*2.7?lane+1:0;prev=t;
+   const dest=add(tick,n,out*sz*(1.15+1.55*lane));
+   const str=nf(t/2,2);
+   c.save();c.translate(dest.x,dest.y);c.rotate(rot);c.fillStyle=bg;c.fillRect(-sz*str.length*.28,-sz*.54,sz*str.length*.56,sz*1.35);c.restore();
+   textAt(c,dest,str,sz*.91,color,bg,rot);
+   if(id===d.b)for(const y of [.51,.69]){
+    let mid=add(dest,n,-out*sz*y),half=sz*.26*str.length;
+    stroke(c,add(mid,v,-half),add(mid,v,half),color,sz*.065)
+   }
+   if(!print)dimHits.push({d,a:dest,v,length:0});
+  }
+ }
+}
+function beginDimension(q){
+ studioDismiss();active='Maßkette';dimStart=q?.id||null;assign=dimStart;toolbar();requestRender()
+}
+function dimensionDetail(d){
+ if(mob())refitSoon();
+ let p=detail('Maßkette '+pos(d.a).name+' → '+pos(d.b).name),geo=stations(d,pos);
+ if(geo)for(const pt of geo.points)data(p,pos(pt.id).name,m(pt.t/2));
+ else note(p,'Start und Ende liegen zusammen. Punkte prüfen.');
+ el(p,'small','','Laufende Maße aus der Skizze. Zwischenpunkte auf der Geraden werden automatisch berücksichtigt.');
+ const gap=inp(p,'Abstand zur Linie',d.gap||3);gap.type='range';gap.min=1.8;gap.max=8;gap.step=.1;gap.oninput=()=>{d.gap=+gap.value;requestRender()};gap.onchange=commit;
+ act(p,'Seite wechseln',()=>{d.flip=!d.flip;commit()});
+ act(p,'Richtung umkehren',()=>{[d.a,d.b]=[d.b,d.a];d.flip=!d.flip;commit();dimensionDetail(d)});
+ act(p,'Maßkette entfernen',()=>{book().dimensions=book().dimensions.filter(x=>x!==d);done()},'danger');
+}
+function dimensionTap(w){
+ let q=nearest(w,book().pts);
+ if(!q)return msg('Bitte eine Skizzenecke antippen.');
+ if(!dimStart)return beginDimension(q);
+ if(!pos(dimStart)||near(q,pos(dimStart))<.002)return msg('Anderen Endpunkt auswählen.');
+ const dims=book().dimensions??=[];
+ let d=dims.find(x=>[x.a,x.b].includes(dimStart)&&[x.a,x.b].includes(q.id));
+ if(!d){d={a:dimStart,b:q.id};dims.push(d);commit()}
+ dimStart=null;assign=null;active='Auswahl';toolbar();dimensionDetail(d);requestRender()
+}
+
+let labelHits=[],coordMap=new Map();
+studioGrid=(c,k)=>{c.save();c.setTransform(DPR,0,0,DPR,0,0);c.fillStyle=fieldTheme('#d9dfe5','#373e47');let st=22;for(let x=S.view.ox%st;x<CW;x+=st)for(let y=S.view.oy%st;y<CH;y+=st)c.fillRect(x,y,1.3,1.3);c.restore()};
+function stroke(c,a,b,color,width,dots=[]){c.beginPath();c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dots);c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();c.setLineDash([])}
+function mark(c,p,r,color,bg,width){c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.fillStyle=color;c.fill();c.strokeStyle=bg;c.lineWidth=width;c.stroke()}
+function textAt(c,p,t,size,color,bg,rot=0){
+ c.save();c.translate(p.x,p.y);c.rotate(rot);c.textAlign='center';c.textBaseline='middle';c.scale(size/20,size/20);c.font='500 20px -apple-system,Inter,Arial,sans-serif';c.lineJoin='round';c.lineWidth=5.6;c.strokeStyle=bg;c.strokeText(t,0,0);c.fillStyle=color;c.fillText(t,0,0);c.restore()
+}
+studioMeasurements=(c,k)=>{
+ if(!F.layers.points)return;
+ let layer=fieldLayer();c.save();
+ for(const l of layer.lines)for(let j=1;j<l.points.length;j++)stroke(c,l.points[j-1],l.points[j],'#008685',2/k);
+ const linked=new Set(F.layers.drawing?book().pts.map(p=>p.ref):[]);
+ for(const [id,p] of layer.points){
+  if(linked.has(id)&&!pointView.ids)continue;
+  const a=w2s(p.x,p.y);if(a.x<-50||a.y<-50||a.x>CW+50||a.y>CH+50)continue;
+  let col=fieldTheme('#0668ed','#68acff'),bg=fieldTheme('#fff','#191c21');
+  mark(c,p,(target?.id===id?8:5)/k,col,bg,1.8/k);
+  if(p.name)textAt(c,add(p,{x:0,y:-16/k}),p.name,13/k,col,bg)
+ }c.restore()
+}
+studioRender=(c,k,print=false)=>{
+ let d=book(),u=print?1:1/k,sz=print?2.7:14*u,bg=print?'white':fieldTheme('#fff','#191c21'),black=print?'#111':fieldTheme('#181a1f','#f4f4f6'),red=print?'#cf2128':fieldTheme('#d62c30','#ff6969'),blue=fieldTheme('#0668ed','#68acff'),col=x=>x.old?black:red;
+ const index=new Map(d.pts.map(q=>[q.id,q]));const get=id=>!print&&preview?.moves?.get(id)||index.get(id);
+ if(!print)labelHits=[];
+ c.save();
+ const signs=new Map();
+ for(const g of d.groups){
+  let ps=g.ids.map(get);if(ps.some(x=>!x))continue;
+  const area=ps.reduce((s,p,i)=>{const a=ps[(i+1)%ps.length];return s+p.x*a.y-p.y*a.x},0);
+  for(const id of g.walls)signs.set(id,area>0?-1:1);
+  let center=ps.reduce((s,p)=>add(s,p,1/ps.length),{x:0,y:0});
+  let lines=[g.num,g.name,g.code].filter(Boolean);if(print||k>3)lines.forEach((v,i)=>textAt(c,add(center,{x:0,y:(i-(lines.length-1)/2)*sz*1.35}),v,sz*(i===0?1.12:.9),col(g),bg));
+ }
+ for(const e of d.edges){
+  const a=get(e.a),b=get(e.b);if(!a||!b)continue;
+  let length=near(a,b),v=unit(a,b),n=normal(v),color=!print&&preview?.edge===e.id?blue:col(e);
+  if(!print&&preview?.moves&&(preview.moves.has(e.a)||preview.moves.has(e.b)))stroke(c,pos(e.a),pos(e.b),'#9097a1',1.4*u,[4*u,4*u]);
+  stroke(c,a,b,color,print?.38:2.25*u,e.dash==='dash'?[sz*.65,sz*.4]:e.dash==='dot'?[sz*.15,sz*.28]:[]);
+  let rot=Math.atan2(v.y,v.x);
+  const labelSide=(e.flip?-1:1)*(signs.get(e.id)||-1);
+  if(e.foot?labelSide>0:(rot>Math.PI/2+.001||rot< -Math.PI/2-.001))rot+=Math.PI;
+  const g=add(add(a,v,length/2+((e.shift||0)*sz)),n,labelSide*sz*1.55);
+  const control=!print&&preview?.edge===e.id?preview.value:e.control;
+  if(e.hide!==true&&(print||length*k>35)){
+   textAt(c,g,nf(control??length/2,2),sz,color,bg,rot);if(!print)labelHits.push({g,e})
+  }
+ }
+ drawDimensions(c,get,sz,print,black,red,bg);
+ for(const p of d.pts){
+  const a=get(p.id);mark(c,a,print?.86:5.7*u,col(p),bg,print?.44:2.7*u);
+  if(!print&&assign===p.id)mark(c,a,13*u,'transparent',blue,2*u);
+  if((print?F.print.names:F.layers.names)&& (print||k>2.2))textAt(c,add(a,{x:-sz*(.95+String(p.name).length*.22),y:-sz*.84}),[p.name,(print?F.print.codes:F.layers.codes)?p.code:''].filter(Boolean).join(' · '),sz*.85,col(p),bg)
+ }
+ if(!print){
+  if(assign&&target)stroke(c,pos(assign),fieldPoint(target),blue,2*u,[4*u,4*u]);
+  const ps=chain.map(a=>a.p);if(pointer&&ps.length)ps.push(pointer);
+  ps.forEach((p,i)=>{if(i){let a=ps[i-1];stroke(c,a,p,blue,2*u,(dashes[i-1]||dash)==='solid'&&i<chain.length?[]:[6*u,4*u]);textAt(c,{x:(a.x+p.x)/2,y:(a.y+p.y)/2-15*u},m(near(a,p)/2),13*u,blue,bg)}mark(c,p,5*u,blue,bg,2*u)})
+ }c.restore()
+}
+studioPaint=()=>{
+ if(!$f('Start'))return;
+ const empty=!studioStarted&&!book().pts.length&&!MD.points.length&&!S.objects.length&&!F.order&&!MAP.loaded;
+ $f('Start').hidden=!empty;
+ $f('Scale').hidden=empty;
+ let scale=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,50000].find(v=>v*2*K()>39)||50000;
+ $f('Scale').textContent=String(scale).replace('.',',')+' m';$f('Scale').style.width=scale*2*K()+'px';
+ if(F.layers.drawing){let k=K();ctx.save();ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);studioRender(ctx,k);ctx.restore()}
+}
+function nearest(w,ps,limit=17){let hit=null,min=limit/K();for(const p of ps){if(!p)continue;let d=near(w,p);if(d<min){min=d;hit=p}}return hit}
+function hitWall(w){
+ let hit=null,best=20/K();
+ for(const {g,e} of labelHits)if(near(g,w)<best){best=near(g,w);hit=e}
+ if(hit)return hit;
+ for(const e of book().edges){const a=pos(e.a),b=pos(e.b),v=unit(a,b),q=add(a,v,Math.max(0,Math.min(near(a,b),dot(v,dif(w,a)))));if(near(w,q)<best){best=near(w,q);hit=e}}return hit
+}
+function snap(w){
+ const p=nearest(w,book().pts);if(p)return {p,id:p.id};
+ const hit=workNear(w,13).find(([p])=>!p.gps||book().gps);
+ if(hit)return {p:fieldPoint(hit[0]),ref:hit[0]};
+ if(angle&&chain.length>=2){let a=chain.at(-1).p,b=chain.at(-2).p,dir=Math.atan2(a.y-b.y,a.x-b.x),step=angle*Math.PI/180;
+ let t=dir+Math.round((Math.atan2(w.y-a.y,w.x-a.x)-dir)/step)*step,v={x:Math.cos(t),y:Math.sin(t)};
+ w=add(a,v,dot(v,dif(w,a)))}
+ return {p:w}
+}
+function finish(close){
+ if(chain.length<(close?3:2))return msg('Weitere Ecke setzen.');
+ if(close&&rissRingArea(chain.map(x=>x.p))===null)return msg('Umring überschneidet sich oder hat keine Fläche.');
+ let ps=chain.map(a=>a.id?pos(a.id):newPt(a.p,a.ref)),es=[];
+ for(let i=0;i<ps.length-(close?0:1);i++)es.push(newEdge(ps[i],ps[(i+1)%ps.length],dashes[i]||dash));
+ const g=close&&group(ps,es,old?'Bestand':'Neubau');active='Auswahl';done();if(g)building(g)
+}
+studioTap=(w,type)=>{
+ if(active==='Maßkette')return dimensionTap(w);
+ if(F.layers.drawing&&['Maß','Auswahl'].includes(active)&&!nearest(w,book().pts,12)){
+  const hit=dimHits.find(h=>near(w,add(h.a,h.v,Math.max(0,Math.min(h.length,dot(dif(w,h.a),h.v)))))<11/K());
+  if(hit)return dimensionDetail(hit.d);
+ }
+ if(active==='Versetzen'&&assign){let q=pos(assign);if(q&&!q.ref){Object.assign(q,xy(w));active='Auswahl';done()}return}
+ if(['Linie','Gebäude','Punkt'].includes(active)){
+  if(chain.length>=3&&near(w,chain[0].p)*K()<18)return finish(true);
+  let a=snap(w);if(active==='Punkt'){if(a.id)return pointDetail(a.p);let p=newPt(a.p,a.ref);commit();return pointDetail(p)}
+  if(chain.some(b=>near(b.p,a.p)<.002))return msg('Ecke bereits gewählt.');
+  if(chain.length)dashes.push(dash);chain.push(a);pointer=null;toolbar();requestRender();return
+ }
+ let p=F.layers.drawing&&nearest(w,book().pts),e=F.layers.drawing&&hitWall(w);
+ if(active==='Zuordnen'){
+  if(!assign){if(p)return choose(p);return msg('Zuerst eine Skizzenecke wählen.')}
+  let hits=workNear(w,20).filter(([a])=>!a.gps);if(hits.some(([a])=>!a.nas))hits=hits.filter(([a])=>!a.nas);
+  if(hits.length>1)return candidates(hits.map(a=>a[0]));
+  if(hits.length)return propose(hits[0][0]);
+  if(p)return choose(p);return msg('Messpunkt antippen oder aus Liste wählen.')
+ }
+ if(p&&active!=='Maß')return pointDetail(p);
+ if(e)return wall(e);
+ if(rightOpen){studioDismiss();return}
+ if(!workTap(w,type)&&active==='Maß')msg('Eine Wand nahe der Mitte antippen.')
+}
+function wall(e){
+ const p=detail('Wand '+pos(e.a).name+' – '+pos(e.b).name),a=pos(e.a),b=pos(e.b),L=len(e),v=unit(a,b);
+ let locked=a.ref&&b.ref;
+ data(p,locked?'Aus Koordinaten · UTM':'Skizze',m(L));
+ const value=inp(p,'Vor Ort gemessen (m)',String(e.control??L.toFixed(2)).replace('.',','),true);value.className='big';
+ const how=sel(p,'Anpassung',[[0,'Nur Kontrollmaß speichern'],[1,'Rechte Winkel erhalten'],[2,'Nur Endpunkt verschieben']],locked?0:1);
+ how.disabled=!!locked;
+ const anchor=sel(p,'Festhalten',[[e.a,a.name],[e.b,b.name]],b.ref?e.b:e.a);anchor.disabled=!!(a.ref||b.ref);
+ let tip=note(p,''),style=sel(p,'Linientyp',[['solid','Durchgezogen'],['dash','Gestrichelt'],['dot','Gepunktet']],e.dash);
+ let saveB=act(p,'Maß übernehmen',()=>{
+  update();if(saveB.disabled)return;
+  for(const [id,q] of preview.moves)Object.assign(pos(id),xy(q));
+  e.control=preview.value;e.dash=style.value;done();refitSoon()
+ },'primary');
+ function update(){
+  let n=mdNum(value.value),moves=new Map(),error='',fixed=anchor.value===e.a?a:b,moving=fixed===a?b:a;
+  if(!(n>0)||n>100000||L<.0001)error='Gültige Länge eingeben.';
+  if(!error&&how.value!=='0'&&Math.abs(n-L)>.00001){
+   let q=[moving],delta=2*(n-L)*(moving===b?1:-1);
+   for(const pt of q){
+    if(pt.ref||pt===fixed){error='Eine verbundene Ecke ist fest. Nur Kontrollmaß speichern oder Zuordnung lösen.';break}
+    moves.set(pt.id,add(pt,v,delta));
+    if(how.value==='1')for(const s of book().edges){
+     if(s===e||![s.a,s.b].includes(pt.id))continue;
+     let other=pos(s.a===pt.id?s.b:s.a);
+     if(!q.includes(other)&&Math.abs(dot(unit(pt,other),v))<.0001)q.push(other)
+    }
+   }
+   for(const g of book().groups)if(g.ids.some(id=>moves.has(id))&&rissRingArea(g.ids.map(id=>moves.get(id)||pos(id)))===null)error='Der Umring würde sich überschneiden.';
+  }
+  saveB.disabled=!!error;tip.classList.toggle('warn',!!error);
+  tip.textContent=error||(moves.size?[...moves.keys()].map(id=>pos(id).name).join(', ')+' verschieben sich um '+m(Math.abs(n-L))+'.':'Kontrolle − Strecke: '+nf((n-L)*100,1)+' cm · Lage bleibt erhalten.');
+  preview=error?null:{moves,edge:e.id,value:n};if(!error&&n<1000&&book().pts.length<=30)refitSoon();requestRender()
+ }
+ const foot=act(p,'',()=>{e.foot=!e.foot;syncFoot();commit()});
+ function syncFoot(){foot.textContent=e.foot?'✓ Textfuß zur Linie':'Textfuß zur Linie';foot.classList.toggle('on',!!e.foot);foot.setAttribute('aria-pressed',String(!!e.foot))}
+ syncFoot();
+ let extra=el(p,'details'),summary=el(extra,'summary','','Anpassung und Linientyp');
+ extra.append(how.parentNode,anchor.parentNode,style.parentNode);
+ if(!mob())extra.open=true;
+ value.onfocus=()=>value.select();value.oninput=how.onchange=anchor.onchange=update;update();
+ act(p,'Maß auf andere Seite',()=>{e.flip=!e.flip;commit()});
+ let shift=inp(p,'Text entlang der Wand verschieben',e.shift||0);shift.type='range';shift.min=-5;shift.max=5;shift.step=.1;shift.oninput=()=>{e.shift=+shift.value;requestRender()};shift.onchange=commit;
+ act(p,e.old?'Als Neubestand':'Als Altbestand',()=>{e.old=!e.old;done()});
+ if(e.control!=null)act(p,'Kontrollmaß entfernen',()=>{delete e.control;done()});
+ act(p,'Wand entfernen',()=>{if(confirm('Wand und zugehörigen Gebäudeumring lösen? Übrige Linien bleiben erhalten.')){book().groups=book().groups.filter(g=>!g.walls.includes(e.id));book().edges=book().edges.filter(o=>o!==e);done()}},'danger');while(extra.nextSibling)extra.append(extra.nextSibling);
+}
+function buildingList(){
+ let p=menu('Gebäude');for(const g of book().groups)entry(p,'home',g.name,go(()=>building(g)),g.num);entry(p,'plus','Gebäude zeichnen',go(()=>tool('Gebäude')))
+}
+function building(g){
+ groupId=g.id;sidebar();let p=detail('Gebäude'),name=inp(p,'Bezeichnung',g.name),num=inp(p,'Hausnummer',g.num),code=inp(p,'GFK oder BWF',g.code),state=sel(p,'Bestand',['Neu','Alt'],g.old?'Alt':'Neu');
+ let roof=act(p,'Überdachung · gestrichelt',()=>{name.value='Überdachung';code.value='BWF 1610';roof.dataset.dash='dash';roof.textContent='Gestrichelt beim Übernehmen'});
+ act(p,'Übernehmen',()=>{g.name=name.value.trim()||'Gebäude';g.num=num.value;g.code=code.value;g.old=state.value==='Alt';for(const id of g.walls){let e=side(id);e.old=g.old;if(roof.dataset.dash)e.dash='dash'}for(const id of g.ids)if(!book().groups.some(a=>a!==g&&a.ids.includes(id)))pos(id).old=g.old;done()},'primary');
+ cap(p,'Seiten');for(let id of g.walls){let e=side(id);entry(p,'ruler',pos(e.a).name+' – '+pos(e.b).name,()=>wall(e),m(e.control??len(e)))}
+ act(p,'Zum Gebäude',()=>{let b=fieldBounds(g.ids.map(pos));fieldFit({...b,x:b.x-6,y:b.y-6,w:b.w+12,h:b.h+12},6)})
+}
+function pointDetail(q){
+ let p=detail('Ecke '+q.name),t=inp(p,'Punktnummer',q.name),c=inp(p,'Punktcode',q.code||'');
+ act(p,'Maßkette ab '+q.name,()=>beginDimension(q));
+ for(const d of book().dimensions||[])if([d.a,d.b].includes(q.id))entry(p,'ruler',pos(d.a).name+' → '+pos(d.b).name,()=>dimensionDetail(d));
+ let src=findP(q.ref);
+ data(p,'Position',src?.name||'Skizze');if(src){data(p,'Herkunft',src.source);data(p,'DH / VW',[src.dh,src.vw].map(s=>s||'–').join(' / '))}
+ act(p,'Übernehmen',()=>{q.name=t.value.trim()||q.name;q.code=c.value;done()},'primary');
+ act(p,'Messpunkt zuordnen',()=>{tool('Zuordnen');choose(q)});
+ if(!q.ref)act(p,'Auf Karte versetzen',()=>{studioDismiss();active='Versetzen';assign=q.id;toolbar();requestRender()});
+ if(q.ref)act(p,'Zuordnung lösen',()=>{delete q.ref;done()});
+ act(p,'Punkt löschen',()=>{if(book().dimensions?.some(d=>[d.a,d.b].includes(q.id)))return msg('Zuerst die Maßkette entfernen.');if(book().edges.some(e=>[e.a,e.b].includes(q.id)))return msg('Zuerst verbundene Wände entfernen.');book().pts=book().pts.filter(a=>a!==q);done()},'danger')
+}
+// Display filter only. Never remove source records or change the export.
+function ownMeasurements(){return MD.points.filter(a=>!a.gps&&!a.calculation)}
+function focusMeasurements(items){
+ const points=items.map(fieldPoint).filter(Boolean);
+ if(!points.length){msg('Keine Lage im Projektbezug. Bitte den Koordinatenbezug im Messdatenimport prüfen.');return}
+ shut();pointView.ids=new Set(items.map(a=>a.id));pointView.nas=false;
+ F.layers.points=true;F.layers.names=true;fieldSyncLayers();studioSync();
+ const bounds=fieldBounds(points);
+ const fit=()=>{resize();fieldFit(bounds,3);if(mob()&&rightOpen){
+   const h=Math.max(90,CH-$f('Detail').offsetHeight-130);
+   fieldCenter({x:bounds.x+bounds.w/2,y:bounds.y+bounds.h/2},Math.min(S.view.zoom,h/Math.max(1,bounds.h)/PX_PER_MM));S.view.oy-=$f('Detail').offsetHeight/2;
+ }requestRender()};
+ requestAnimationFrame(fit)
+}
+function clearFocus(){
+ pointView.ids=null;pointView.nas=true;
+ if(MAP.loaded){fieldSetRissView(false);F.layers.nas=true;MAP.layers.punkte=true}
+ fieldSyncLayers();studioSync()
+}
+function measurementBrowser(pick=false,tab='mine'){
+ const p=menu(pick?'Punkt zuordnen':'Messpunkte');
+ const groups=[['mine','Meine',ownMeasurements()],['nas','NAS',nasPoints()],['calc','Berechnet',MD.points.filter(a=>a.calculation)]];
+ if(!pick)groups.push(['gps','GNSS',MD.points.filter(a=>a.gps)]);
+ const tabs=div(p,'sourceTabs');
+ for(const [key,name,pts] of groups){
+  let b=btn(tabs,'',name,()=>measurementBrowser(pick,key),key===tab?'on':'');
+  el(b,'small','',String(pts.length))
+ }
+ const items=groups.find(g=>g[0]===tab)[2];
+ const mine=tab==='mine';
+ if(!pick&&(pointView.ids||(!pointView.nas&&MAP.loaded)))entry(p,'layers','Punktfilter aufheben',go(clearFocus));
+ if(!items.length){
+  note(p,mine?'Noch keine eigenen Messpunkte importiert. Eine NAS-Datei enthält den Katasterbestand. Für deine Aufnahmen öffne die Punktliste aus Data.':'Keine Punkte in dieser Gruppe.');
+  if(mine)act(p,'Messdatei öffnen',importMenu,'primary');
+  if(files.length)act(p,'Auftragsdateien ansehen',fileList);
+  return
+ }
+ const search=inp(p,'Punktnummer, Code oder Datei');search.type='search';search.placeholder='Suchen …';
+ const sources=[...new Set(items.map(a=>a.source).filter(Boolean))];
+ const file=sources.length>1?sel(p,'Quelldatei',[['','Alle Dateien'],...sources]):null;
+ const codes=[...new Set(items.map(a=>a.code).filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b),'de',{numeric:true}));
+ const code=codes.length>1?sel(p,'Punktcode',[['','Alle Codes'],...codes]):null;
+ const result=div(p,'sub');result.style.margin='12px 0';
+ const list=div(p,'sourceResults');let found=[];
+ const omit=code?sel(p,'Codefilter',['Nur gewählten Code','Gewählten Code ausblenden']):null;
+ if(omit){omit.parentNode.hidden=true;omit.onchange=()=>filter()}
+ let show;
+ if(mine&&!pick){show=act(p,'Auf Karte zeigen',()=>focusMeasurements(found),'primary');list.before(show)}
+ function filter(){
+  const q=search.value.toLowerCase().trim();
+  if(omit)omit.parentNode.hidden=!code.value;
+  found=items.filter(a=>(!file?.value||a.source===file.value)&&(!code?.value||((String(a.code)===code.value)!==!!omit.selectedIndex))&&[a.name,a.code,a.source,a.kind,a.sig,a.gst,a.vw].join(' ').toLowerCase().includes(q));
+  const located=found.filter(a=>fieldPoint(a)).length;
+  result.textContent=found.length+' Treffer'+(located===found.length?'':' · '+(found.length-located)+' ohne Kartenbezug');
+  if(show){show.textContent=located===1?'1 Punkt auf Karte zeigen':located+' Punkte auf Karte zeigen';show.disabled=!located}
+  list.replaceChildren();let start=0;
+  function page(){
+   for(const a of found.slice(start,start+60)){
+    let b=entry(list,'point',String(a.name),go(()=>pick?propose(a):workDetail(a)),[a.code,a.kind,a.source].filter(Boolean).join(' · '));
+    if(pick&&!fieldPoint(a))b.disabled=true
+   }
+   start+=60;if(found.length>start)act(list,'Weitere anzeigen',e=>{e.currentTarget.remove();page()})
+  }
+  page()
+ }
+ search.oninput=filter;if(file)file.onchange=filter;if(code)code.onchange=filter;filter();
+ if(mine&&!pick)act(p,'Weitere Messdaten laden',importMenu)
+}
+
+function allPoints(){
+ let p=menu('Punkte');entry(p,'point','Meine Messpunkte',()=>measurementBrowser(),String(ownMeasurements().length));entry(p,'layers','Amtliche NAS-Punkte',()=>measurementBrowser(false,'nas'),String(nasPoints().length));cap(p,'Skizze');for(const q of book().pts)entry(p,'point',q.name,go(()=>pointDetail(q)),q.ref?'Zugeordnet':'Offen')
+}
+function linkList(){
+ refitSoon();let p=detail('Punkte zuordnen'),g=book().groups.find(g=>g.id===groupId),ps=g?g.ids.map(pos):book().pts,linked=ps.filter(a=>a.ref).length;
+ if(book().groups.length){let chooser=sel(p,'Gebäude',[['','Alle Skizzenecken'],...book().groups.map(g=>[g.id,g.name+' '+g.num])],g?.id||'');chooser.onchange=()=>{groupId=chooser.value;linkList()}}
+ el(p,'small','',linked+' von '+ps.length+' zugeordnet');let bar=el(p,'progress');bar.max=ps.length||1;bar.value=linked;
+ if(!ps.length)note(p,'Setze zuerst Punkte oder zeichne einen Umring.');
+ for(let a of ps)entry(p,'point',a.originalName||a.name,()=>choose(a),findP(a.ref)?.name||'Offen');
+ act(p,'Messpunkte laden',importMenu);act(p,'Fehlende Ecke berechnen',calculate);
+}
+function choose(q){
+ assign=q.id;target=null;let p=detail('Ecke '+q.name);
+ note(p,'Messpunkt auf der Karte antippen oder aus der Liste wählen.');act(p,'Messpunkte durchsuchen',()=>measurementBrowser(true),'primary');
+ let match=MD.points.filter(a=>!a.gps&&fieldPoint(a)&&a.name===q.name);for(const a of match)entry(p,'point',a.name,()=>propose(a),'Gleicher Name');
+ act(p,'Zu den Messpunkten',()=>focusMeasurements(ownMeasurements()));act(p,'Zur Skizze',autoFit);act(p,'Andere Ecke',()=>{assign=null;linkList()});
+ if(mob()){p.style.maxHeight='38%';refitSoon()}requestRender()
+}
+function candidates(items){
+ let p=menu('Messpunkt wählen'),i=inp(p,'Nummer oder Code'),list=div(p);
+ function show(){list.replaceChildren();let filtered=items.filter(a=>[a.name,a.code].join(' ').toLowerCase().includes(i.value.toLowerCase()));el(list,'small','',filtered.length+' Treffer');let start=0;
+ function page(){for(let a of filtered.slice(start,start+70))entry(list,'point',a.name,go(()=>propose(a)),[a.code,a.source].filter(Boolean).join(' · '));start+=70;if(start<filtered.length)act(list,'Weitere',e=>{e.currentTarget.remove();page()})}page()}
+ i.oninput=show;show()
+}
+function propose(a){
+ const q=pos(assign);if(!q)return;target=a;
+ let p=detail('Punkte zuordnen');data(p,'Skizzenecke',q.name);data(p,'Messpunkt',a.name);data(p,'Verschiebung',m(near(q,fieldPoint(a))/2));data(p,'Punktcode',a.code||'–');data(p,'Quelle',a.source);data(p,'DH / VW',(a.dh||'–')+' / '+(a.vw||'–'));data(p,'Einzelwerte',a.observations?.length??(a.calculation?0:1));
+ for(const e of book().edges.filter(e=>[e.a,e.b].includes(q.id)&&e.control!=null)){
+  let t=pos(e.a===q.id?e.b:e.a),d=near(t,fieldPoint(a))/2-e.control;
+  data(p,'Zu '+t.name+' · Δ',nf(d*100,1)+' cm').classList.toggle('warn',Math.abs(d)>.04000001)
+ }
+ note(p,'Nur '+q.name+' wird verschoben. Alle anderen Ecken und Kontrollmaße bleiben erhalten.');
+ act(p,q.name+' mit '+a.name+' verbinden',()=>{
+ if(book().pts.some(n=>n!==q&&n.ref===a.id))return msg('Dieser Messpunkt ist bereits zugeordnet.');
+ if(!q.originalName)q.originalName=q.name;
+ Object.assign(q,fieldPoint(a),{ref:a.id,name:a.name,code:a.code||q.code});assign=null;target=null;commit();linkList()
+ },'primary');
+ act(p,'Anderen Punkt wählen',()=>choose(q));refitSoon();requestRender()
+}
+function review(){
+ const p=detail('Prüfung');note(p,'Arbeitskontrolle · UTM-Strecken ohne Reduktion. Die 4-cm-Markierung für Wandmaße ist eine zusätzliche Prüfhilfe.');
+ for(const g of book().groups){
+  cap(p,g.name);const ps=g.ids.map(pos),n=ps.length;let x=0,y=0,max=0,all=true;
+  const u=unit(ps[0],ps[1]),v=normal(u);
+  for(let i=0;i<n;i++){
+   let edge=side(g.walls[i]),a=unit(ps[i],ps[(i+1)%n]),b=unit(ps[(i+1)%n],ps[(i+2)%n]);
+   max=Math.max(max,Math.abs(Math.asin(Math.min(1,Math.max(-1,dot(a,b))))*200/Math.PI));
+   if(edge.control==null)all=false;
+   let dx=dot(a,u),dy=dot(a,v);
+   if(Math.abs(dx)>Math.abs(dy))x+=Math.sign(dx)*(edge.control||0);else y+=Math.sign(dy)*(edge.control||0)
+  }
+  data(p,'Max. Abweichung von 100 gon',nf(max,3)+' gon');
+  if(all&&max<5){
+   const lim=.06*Math.sqrt(n);
+   data(p,'Schluss X / Y',nf(x,3)+' / '+nf(y,3)+' m').classList.toggle('warn',Math.max(Math.abs(x),Math.abs(y))>lim+1e-8);
+   data(p,'Richtwert je Achse',m(lim));
+   if(n===4)for(let i=0;i<2;i++){let d=Math.abs(side(g.walls[i]).control-side(g.walls[i+2]).control);data(p,'Gegenseiten '+(i+1)+' / '+(i+3),nf(d*100,1)+' cm').classList.toggle('warn',d>.04000001)}
+  }else el(p,'small','',all?'Rechtwinklige Geometrie prüfen.':'Umringsmaße noch unvollständig.')
+ }
+ cap(p,'Wände · Kontrolle − Strecke');
+ for(let e of book().edges){let d=e.control-len(e),b=entry(p,'ruler',pos(e.a).name+' – '+pos(e.b).name,()=>wall(e),e.control==null?'Offen':nf(d*100,1)+' cm');if(e.control!=null&&Math.abs(d)>.04000001)b.lastChild.classList.add('warn')}
+ if(!book().edges.length)note(p,'Noch keine Skizzenwände.');act(p,'Bestehende HWR-Wandmaße',workReview);act(p,'Berechnen',calculate)
+}
+function calculate(){const p=menu('Berechnen');entry(p,'right','Abszisse und Ordinate',()=>ortho(false));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
+function ortho(rect){
+ let p=menu(rect?'Vierte Ecke':'Orthogonalpunkt'),ps=getP().filter(a=>!a.gps&&pointVisible(a));if(ps.length<(rect?3:2)){note(p,'Zuerst genügend Messpunkte mit Lagebezug importieren.');return}
+ let list=ps.map((a,i)=>[i,a.name+' · '+(a.code||a.source||'')]),a=sel(p,'Basisanfang A',list,0),b=sel(p,'Basisende B',list,1),c=rect?sel(p,'Folgeecke C',list,2):null;
+ let x=!rect&&inp(p,'Abszisse ab A (m)','',true),y=!rect&&inp(p,'Ordinate (m)','',true),dir=!rect&&sel(p,'Seite in Richtung A → B',['Rechts','Links']);
+ let name=inp(p,'Neue Punktnummer','D'),result=div(p,'note');
+ const read=()=>{
+ let u=fieldPoint(ps[a.value]),v=fieldPoint(ps[b.value]),w=c&&fieldPoint(ps[c.value]),axis=unit(u,v),n=normal(axis),dx=rect?0:mdNum(x.value),dy=rect?dot(dif(w,v),n)/2:mdNum(y.value);
+ if(near(u,v)<.001||dx==null||dy==null||(!rect&&dy<0)||rect&&Math.abs(dy)<.0001){result.textContent='Basis und Maße prüfen.';return}
+ const q=add(add(u,axis,dx*2),n,2*dy*(dir&&dir.value==='Links'?-1:1)),grid=fieldGrid(q);
+ result.textContent=(rect?'Senkrecht zu AB durch A, parallel zu AB durch C. Versatz C zur Senkrechten durch B: '+m(Math.abs(dot(dif(w,v),axis))/2)+' · ':'')+'E '+nf(grid.e,3)+' · N '+nf(grid.n,3);
+ return {grid,dx,dy}
+ };
+ p.oninput=read;read();act(p,'Berechneten Punkt anlegen',()=>{
+ let r=read(),t=name.value.trim();if(!r||!t)return msg('Eingaben prüfen.');
+ let pt={id:nid(),name:t,...r.grid,crs:25832,source:rect?'Rechteckkonstruktion':'Orthogonal berechnet',kind:'Berechnet',calculation:{ids:[a,b,c].filter(Boolean).map(s=>ps[s.value].id),x:r.dx,y:r.dy,dir:dir?.value}};
+ if(!fieldPoint(pt))return msg('Außerhalb des Lagebereichs.');
+ pointView.ids=null;MD.points.push(pt);F.layers.points=true;fieldSyncLayers();mdList();shut();commit();
+ let match=book().pts.filter(q=>!q.ref&&q.name===t);if(match.length===1){tool('Zuordnen');assign=match[0].id;propose(pt)}else workDetail(pt)
+ },'primary');p.addEventListener('close',()=>p.oninput=null,{once:true})
+}
+function gpsMenu(){
+ let p=menu('Messungen mitteln');el(p,'small','','Für GNSS nur Messwerte desselben Punktes verwenden. Zeit und Neuinitialisierung anhand des Messprotokolls bestätigen. Die 12-mm-Prüfung gilt hier für das Schema mit mindestens drei Einzelmessungen je Aufstellung.');entry(p,'sat','GNSS auf der Karte',()=>{book().gps=!book().gps;if(book().gps)F.layers.points=true;fieldSyncLayers();commit();gpsMenu()},book().gps?'An':'Aus');
+ const mode=sel(p,'Verfahren',['Zwei GNSS-Aufstellungen','Mehrfachmessung · Lage']),name=inp(p,'Punktnummer des Mittels'),query=inp(p,'Messwerte filtern');
+ let ps=MD.points.filter(a=>fieldPoint(a)&&!a.observations&&!a.calculation),groups=new Map(),list=div(p),out=div(p,'note');
+ if(!ps.length)note(list,'Zuerst Messpunkte importieren.');
+ function show(){list.replaceChildren();let hits=ps.filter(a=>String(a.name).toLowerCase().includes(query.value.toLowerCase()));if(hits.length>100)el(list,'small','','Erste 100 Treffer · Suche eingrenzen');
+ for(const a of hits.slice(0,100)){let s=sel(list,a.name+' · '+nf(a.e,3)+' / '+nf(a.n,3),['Auslassen','Aufstellung 1','Aufstellung 2'],groups.get(a.id));s.onchange=()=>{groups.set(a.id,s.value);evaluate()}}}
+ query.oninput=show;show();
+ let interval=inp(p,'Zeit zwischen Aufstellungen (Minuten)','',true),check=sel(p,'Neuinitialisierung vor jeder Einzelmessung',['Ungeklärt','Bestätigt']);
+ const mean=arr=>arr.reduce((s,a)=>add(s,fieldPoint(a),1/arr.length),{x:0,y:0});
+ function evaluate(){
+ let gps=!mode.selectedIndex,sets=[1,2].map(j=>ps.filter(a=>groups.get(a.id)==='Aufstellung '+j)),values=sets.flat();
+ out.replaceChildren();if(gps&&sets.some(s=>s.length<3)||!gps&&values.length<2){out.textContent=gps?'Je Aufstellung mindestens drei Einzelwerte zuordnen.':'Mindestens zwei Werte auswählen. Beide Gruppen werden gemeinsam gemittelt.';return}
+ let av=sets.map(mean),center=gps?add(av[0],dif(av[1],av[0]),.5):mean(values),grid=fieldGrid(center);
+ let ok=true;const diff=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))/2;
+ if(gps){
+  sets.forEach((s,j)=>{let d=Math.max(...s.map(a=>diff(fieldPoint(a),av[j])),diff(av[j],center));data(out,'Aufst. '+(j+1)+' · '+s.length+' Werte',nf(d*1000,1)+' mm');if(d>.012000001)ok=false});
+  el(out,'small','','Maximaler Komponentenbetrag inkl. Aufstellung zum Gesamtmittel. Grenze 12 mm.');
+  if(mdNum(interval.value)<15||!check.selectedIndex)ok=false
+ }else{
+ let coords=values.map(fieldPoint),xs=coords.map(q=>q.x),ys=coords.map(q=>q.y),d=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/2;
+ data(out,'Lagespanne',m(d));if(d>.040000001)ok=false
+ }
+ data(out,'E',nf(grid.e,3));data(out,'N',nf(grid.n,3));if(!ok)div(out,'warn','Abweichungen oder Nachweise prüfen.');return ok&&{grid,values,gps}
+ }
+ mode.onchange=()=>{interval.parentNode.hidden=check.parentNode.hidden=!!mode.selectedIndex;evaluate()};interval.oninput=check.onchange=evaluate;evaluate();
+ act(p,'Mittel als eigenen Punkt speichern',()=>{let r=evaluate(),t=name.value.trim();if(!r||!t)return msg('Punktnummer und Prüfwerte kontrollieren.');
+ let pt={name:t,id:nid(),...r.grid,crs:25832,gps:r.gps,source:'Mittel aus '+r.values.length+' Messungen',observations:r.values.map(a=>({id:a.id,e:a.e,n:a.n,crs:a.crs,set:groups.get(a.id)})),interval:interval.value,init:check.value};
+ if(r.gps){for(const a of r.values)a.gps=true;book().gps=true}pointView.ids=null;MD.points.push(pt);F.layers.points=true;fieldSyncLayers();mdList();commit();shut();workDetail(pt)},'primary')
+}
+function importMenu(){shut();$('mdCrs').value='';$('mdSep').value='auto';$('mdHeader').value='auto';$('btnMeasureImport').click()}
+function hintCrs(){
+ let info=$f('Crs');if(!info)return;
+ info.replaceChildren();if(!MD.valid.length){if(MD.fileText)el(info,'small','', $('mdInfo').textContent);return}
+ let prefix=MD.valid.every(p=>p.e>=32090000&&p.e<=32910000),utm=MD.valid.every(p=>p.e>=90000&&p.e<=910000),id=prefix?'4647':utm?'25832':'';
+ const a=MD.valid[0];div(info,'note',MD.valid.length+' Punkte · '+(MD.rows.length-MD.valid.length)+' ungültig · '+a.name+' · E '+nf(a.e,3)+' · N '+nf(a.n,3)+' · '+(prefix?'Zonenpräfix 32 erkannt.':utm?'Sechsstelliger Ostwert.':'Spalten und Koordinatenbezug prüfen.')+' Bezug anhand der Exportangaben bestätigen.');
+ if(id)act(info,'UTM 32N '+(prefix?'mit Präfix ':'')+'bestätigen und anzeigen',()=>{$('mdCrs').value=id;$('mdImport').click();if(!$('mdShowMap').hidden)$('mdShowMap').click()},'primary');
+}
+async function classify(f){
+ let n=f.name.toLowerCase();if(/\.(pdf|jpg|jpeg|png|webp)$/.test(n))return 'Feldrisse und Bilder';
+ if(/\.info\.json$/.test(n))return 'Auftrags-Info';
+ if(/\.(zip|gz|gml|nas)$/.test(n))return 'NAS / Archiv';
+ if(/\.xml$/.test(n)){let s=await f.slice(0,65536).text();if(/AX_|AAA-Fachschema|Bestandsdatenauszug|NAS-Operationen|urn:adv:/.test(s))return 'NAS / Archiv'}
+ if(/\.(txt|asc|csv|xyz|xml|landxml)$/.test(n))return 'Messdaten';
+ return /\.json$/.test(n)?'Projektdateien':'Weitere Dateien'
+}
+async function receive(items){
+ let p=menu('Ordner lesen');note(p,'Dateien werden lokal sortiert …');
+ let list=[];for(const f of items)list.push({file:f,kind:await classify(f)});
+ studioStarted=true;files=list;docs=list.filter(a=>a.kind==='Feldrisse und Bilder').map(a=>a.file);docIndex=0;docPage=1;
+ const folder=items[0]?.webkitRelativePath?.split('/')[0];if(folder&&book().name==='Neuer Auftrag')book().name=folder;
+ studioSync();fileList()
+}
+function fileList(){
+ let p=menu('Auftragsdateien');el(p,'small','',files.length+' Dateien gefunden. Antippen zum Laden.');let query=inp(p,'Dateiname oder Unterordner'),list=div(p);
+ function show(){list.replaceChildren();for(const kind of ['NAS / Archiv','Auftrags-Info','Messdaten','Feldrisse und Bilder','Projektdateien','Weitere Dateien']){
+  let items=files.filter(a=>a.kind===kind&&(a.file.webkitRelativePath||a.file.name).toLowerCase().includes(query.value.toLowerCase()));
+  if(!items.length)continue;cap(list,kind+' · '+items.length);
+  for(const {file:f} of items.slice(0,100))entry(list,'file',f.webkitRelativePath||f.name,go(async()=>{
+    if(kind==='Feldrisse und Bilder'){docIndex=docs.indexOf(f);docPage=1;return showDocs(true)}
+    if(kind==='Messdaten'){importMenu();await $('mdFile').onchange({target:{files:[f]}});return}
+    if(kind==='Projektdateien'){if(!changes||confirm('Projekt ersetzen?'))loadProject(await f.text());return}
+    if(kind==='Weitere Dateien')return msg('Für DBX bitte zuerst eine Punktliste aus Captivate exportieren.');
+    fieldSetRissView(false);stage='Bestand';await importNasFile(f);studioSync()
+  }));if(items.length>100)el(list,'small','','Für weitere Ergebnisse Suche eingrenzen.')
+ }}
+ query.oninput=show;show()
+}
+function showDocs(force=false){
+ if(!docs.length){let p=menu('Feldrisse');entry(p,'folder','Auftragsordner einlesen',go(()=>$f('Folder').click()));entry(p,'file','PDF oder Bild öffnen',go(()=>$f('Files').click()));return}
+ if(!$f('Docs').hidden&&force!==true){$f('Docs').hidden=true;layout();return}
+ studioDismiss();$f('Docs').hidden=false;layout();renderDoc();refitSoon()
+}
+let objUrl;
+async function renderDoc(){
+ let rev=++docRev,p=$f('Docs');p.replaceChildren();let top=div(p,'fl'),picker=sel(top,'',docs.map((d,i)=>[i,d.name]),docIndex);
+ picker.onchange=()=>{docIndex=+picker.value;docPage=1;docScale=1;renderDoc()};
+ ic(top,'close','Vergleich schließen',()=>{$f('Docs').hidden=true;layout()});
+ let page=div(p);page.id='fxPage';let bar=div(p,'fl'),prev=ic(bar,'back','Vorherige Seite',()=>{docPage--;renderDoc()}),label=div(bar,'grow'),next=ic(bar,'arrow','Nächste Seite',()=>{docPage++;renderDoc()});prev.disabled=next.disabled=true;
+ function scale(by){docScale=Math.min(5,Math.max(1,docScale+by));if(page.firstChild)page.firstChild.style.width=docScale*100+'%'}
+ ic(bar,'minus','Verkleinern',()=>scale(-.5));ic(bar,'plus','Vergrößern',()=>scale(.5));
+ let f=docs[docIndex];if(objUrl)URL.revokeObjectURL(objUrl);
+ if(f.demo){
+ let v=div(page);v.innerHTML='<svg viewBox="0 0 350 480" style="width:100%;height:auto;background:#fffdf5;color:#37352e"><g stroke="#37352e" fill="none" transform="rotate(-3 170 220)"><path d="M32 65V415M310 65V415M10 80H335M10 390H335M30 390L104 148M310 390 234 320"/><path d="M104 148h130v172H104z" stroke-width="2"/><text stroke="none" fill="#37352e" x="125" y="130">82/4</text></g><g font-family="Georgia" fill="#37352e"><text x="20" y="38">Fortführungsriss · Beispielblatt</text><text x="148" y="305">6,00</text><text x="166" y="230">12</text><text x="245" y="227">8,00</text><text x="124" y="442">Lindenweg</text></g></svg>';label.textContent='Beispiel';return}
+ objUrl=URL.createObjectURL(f);let url=objUrl;
+ if(!/\.pdf$/i.test(f.name)){el(page,'img').src=url;scale(0);return}
+ try{
+ const lib=await import('./vendor/pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;
+ if(pdfCache?.file!==f){const pdf=await lib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false}).promise;if(rev!==docRev){pdf.destroy();return}pdfCache?.pdf.destroy();pdfCache={file:f,pdf}}
+ let pdf=pdfCache.pdf,q=await pdf.getPage(docPage);if(rev!==docRev)return;
+ let v=q.getViewport({scale:1}),viewport=q.getViewport({scale:Math.min(3,2600/Math.max(v.width,v.height))}),c=el(page,'canvas');c.width=viewport.width;c.height=viewport.height;scale(0);
+ label.textContent=docPage+' / '+pdf.numPages;prev.disabled=docPage<=1;next.disabled=docPage>=pdf.numPages;
+ await q.render({canvasContext:c.getContext('2d'),viewport}).promise
+ }catch(err){page.replaceChildren();let frame=el(page,'iframe');frame.src=url;frame.style.height='100%';label.textContent='PDF-Ansicht'}
+}
+studioInit=()=>{
+ const app=$('app'),main=$('stage').parentElement;
+ function fx(parent,id,c='',tag='div'){let v=el(parent,tag,'fx '+c);v.id='fx'+id;return v}
+ let t=fx(app,'Top');app.prepend(t);fx(main,'Left');fx(main,'Detail');fx(main,'Docs').hidden=true;
+ let handle=fx(main,'Handle');handle.textContent='Ⅱ';handle.onpointerdown=e=>handle.setPointerCapture(e.pointerId);handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId)){split=Math.min(60,Math.max(28,100*e.clientX/innerWidth));layout()}};
+ fx(document.body,'Menu','','dialog');
+ for(const k of ['Folder','Files']){
+ let input=fx(app,k,'','input');input.type='file';input.multiple=true;input.hidden=true;if(k==='Folder')input.setAttribute('webkitdirectory','');
+ input.onchange=()=>{if(input.files.length)receive([...input.files]);input.value=''}
+ }
+ for(const k of ['Legend','Zoom','Dock','Hint','Start','Scale'])fx($('stage'),k,k==='Scale'?'':'float');
+ const z=$f('Zoom');ic(z,'layers','Ebenen',click('fieldLayers'));ic(z,'focus','Zum Auftrag',()=>{if(book().pts.length)autoFit();else if(MD.points.length)fieldFitPoints();else if(MAP.loaded)fieldGoNas();else if(F.order)orderGo();else $('fieldLocate').click()});
+ for(const [k,f] of [['plus',1.45],['minus',1/1.45]])ic(z,k,k==='plus'?'Vergrößern':'Verkleinern',()=>fieldCenter(s2w(CW/2,CH/2),S.view.zoom*f));
+ let p=$f('Start');el(p,'strong','','Riss beginnen');el(p,'small','','Auftrag lokal öffnen oder frei zeichnen');
+ act(p,'Auftragsordner öffnen',()=>$f('Folder').click(),'primary');act(p,'NAS oder Auftrags-Info',click('fieldAddNas'));act(p,'Messpunkte laden',importMenu);
+ act(p,'Projekt öffnen',click('btnLoad'));act(p,'Leere Skizze',()=>{studioStarted=true;fieldSetRissView(true);fieldCenter(s2w(CW/2,CH/2),2.3);tool('Gebäude')});act(p,'Beispielhaus ausprobieren',demo);
+ let toggle=el($('fieldLayer_nas').parentElement.parentElement,'label'),cb=el(toggle,'input');cb.type='checkbox';toggle.append(' Amtliche NAS-Punkte anzeigen');$('fieldLayer_nas').parentElement.after(toggle);
+ $('fieldLayers').addEventListener('click',()=>{cb.checked=pointView.nas});
+ cb.onchange=()=>{pointView.nas=cb.checked;if(cb.checked){pointView.ids=null;F.layers.nas=true;MAP.layers.punkte=true;fieldSetRissView(false);fieldSyncLayers()}studioSync()};
+ let info=fx($('mdDialog'),'Crs');$('mdMapping').before(info);
+ new MutationObserver(hintCrs).observe($('mdInfo'),{childList:true,subtree:true});
+ $('mdFile').addEventListener('change',()=>{$('mdCrs').value=''});
+ $('mdImport').addEventListener('click',()=>{pointView.ids=null;pointView.nas=!ownMeasurements().some(fieldPoint);changes=true;info.replaceChildren();studioSync()});
+ $('mdDialog').addEventListener('close',studioSync);
+ $('fieldLayersDialog').addEventListener('close',studioSync);
+ $('fileMap').addEventListener('change',()=>{fieldSetRissView(false);stage='Bestand';studioSync()});
+ cv.addEventListener('pointermove',e=>{if(chain.length&&e.pointerType!=='touch'&&!e.buttons){pointer=snap(evWorld(e)).p;requestRender()}});
+ cv.addEventListener('pointerleave',()=>{pointer=null;requestRender()});
+ window.addEventListener('resize',()=>{top();layout()});
+ $('fieldLayer_online').addEventListener('change',()=>{if(F.layers.online){fieldSetRissView(false);stage='Bestand';studioStarted=true;studioSync()}});
+ $('fieldLayer_nas').addEventListener('change',()=>{if(F.layers.nas){fieldSetRissView(false);stage='Bestand';studioSync()}});
+ $('fieldLayersDialog').addEventListener('close',()=>{if(F.layers.online||MAP.loaded)studioStarted=true});
+ $('fxMenu').addEventListener('close',()=>{$f('Menu').oninput=null});
+ window.addEventListener('keydown',e=>{if(e.target.closest?.('.fx')&&e.target.matches('input,select,textarea'))e.stopPropagation()},true);
+ window.addEventListener('beforeunload',e=>{if(changes){e.preventDefault();e.returnValue=''}});
+ window.addEventListener('keydown',e=>{if(!F.mode||document.querySelector('dialog[open]')||e.target.matches('input,textarea,select'))return;
+ if(e.key==='Escape'){studioDismiss();tool('Auswahl')}else if(e.key==='Enter'&&chain.length)finish(active==='Gebäude')});
+ if(!MAP.loaded&&!MD.points.length){F.layers.online=false;fieldSetRissView(true);fieldSyncLayers()}
+ studioSync();
+};
+})();

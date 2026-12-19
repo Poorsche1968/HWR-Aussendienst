@@ -129,3 +129,5 @@ Datei: vendor/jspdf.umd.min.js
 Quelle: https://github.com/parallax/jsPDF
 Lizenz: MIT. Der vollständige Lizenz- und Urheberrechtshinweis steht im
 Lizenzkommentar der mitgelieferten JavaScript-Datei.
+
+PDF.js 4.10.38 · Mozilla und Mitwirkende · Apache License 2.0. Lizenztext in vendor/PDFJS-LICENSE.txt. Quelle https://github.com/mozilla/pdf.js

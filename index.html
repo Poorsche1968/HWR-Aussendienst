@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>HWR Außendienst</title>
+<title>HWR Feldriss</title>
 <style>
 /* ============================================================
    LAYOUT / UI  – Desktop + iPad (coarse pointer)
@@ -372,7 +372,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-</head>
+<link rel="stylesheet" href="feld.css"></head>
 <body>
 <div id="app">
   <header>
@@ -401,6 +401,48 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
   <main>
     <div id="toolbar"></div>
     <div id="stage">
+<style>
+body:not(.field-legacy):not(.toolsOpen) #toolbar,.field-legacy :is(#quick,#welcome,#backQuick),body:not(.toolsOpen) #backQuick,body.toolsOpen #quick{display:none!important}
+#quick,#welcome,#backQuick{position:absolute;z-index:12;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);border:1px solid var(--border);border-radius:18px}
+#quick{display:flex;bottom:10px;left:50%;transform:translateX(-50%);padding:4px;width:min(460px,97%);gap:2px}
+#quick button,#welcome button,#work button,#backQuick{border:0;border-radius:12px;background:var(--quiet);color:var(--ink);font:600 14px system-ui;min-height:44px;padding:8px 13px;cursor:pointer}
+#quick button{flex:1;background:none;font-size:clamp(10px,2.95vw,13px);padding:5px 0}
+#quick svg{display:block;width:21px;height:21px;margin:0 auto 3px}
+#quick button.active,#welcome button.primary,#work .primary{background:#096558;color:white}
+#backQuick{right:12px;top:10px}
+#welcome{top:46%;left:50%;transform:translate(-50%,-50%);padding:22px;width:min(360px,92%);display:grid;gap:9px}
+#welcome[hidden]{display:none}
+#welcome strong{font-size:21px;margin-bottom:5px}
+#welcome small,#work small{color:var(--muted);font-size:12px}
+#welcome .plain{background:none;color:var(--muted)}
+#work{background:var(--surface);color:var(--ink);width:min(440px,96vw);max-height:85dvh;border:1px solid var(--border);padding:18px;border-radius:20px;box-shadow:var(--shadow);overflow:auto}
+#work::backdrop{background:#06221f55}
+#work header,#work .pair{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);background:none;height:auto}
+#work header{position:static;font-size:18px;margin-bottom:10px}
+#work label{display:block;margin:10px 0}
+#work :is(input,select),#quickDash,#nasStyle{font:16px system-ui;padding:8px;border:1px solid var(--border);background:var(--quiet);color:var(--ink);border-radius:9px;width:100%;min-height:40px}
+#work button{margin:4px 2px}
+#work .entry{text-align:left;width:100%;overflow-wrap:anywhere}
+#work .entry small{display:block;margin-top:3px}
+#work .danger{color:#bd402d;background:#ffede7}
+#work b{overflow-wrap:anywhere}
+#quickDash{width:auto;font-size:13px}
+body:not(.field-legacy) #rissBar{bottom:80px;max-width:calc(100% - 20px);padding:8px}
+body:not(.field-legacy) #rissBar .row{gap:4px;margin:0}
+body:not(.field-legacy) #rissBar button{padding:6px 9px}
+body:not(.field-legacy) #rissBar p{margin:3px 0;font-size:12px}
+body:not(.field-legacy) #fieldEditActions{bottom:80px}
+@media(min-width:761px) and (max-width:1150px){body:not(.field-legacy) #searchBox{display:none}}
+@media(max-height:500px){#welcome{max-height:58%;overflow:auto}body:not(.field-legacy) #rissBar{top:6px;bottom:auto;width:300px}}
+</style>
+<div id="welcome"><small>HWR &nbsp; / &nbsp; Außendienst</small><strong>Riss beginnen</strong>
+<button class="primary" onclick="$('btnMeasureImport').click()">Messpunkte importieren</button>
+<button onclick="$('fieldAddNas').click()">NAS oder Auftrags-Info laden</button>
+<button onclick="$('btnLoad').click()">Projekt öffnen</button>
+<button class="plain" onclick="fieldDemo()">Beispielhaus ausprobieren →</button>
+<button class="plain" onclick="workBlank=true;this.parentNode.hidden=true">Leere Karte</button></div>
+<nav id="quick"></nav><button id="backQuick" onclick="workMode('Karte')">Zurück zum Riss</button>
+<dialog id="work"></dialog>
 <div id="fieldHud" aria-label="Kartenwerkzeuge">
   <details class="workspace-menu" id="fieldMapMenu"><summary class="btn">Karte</summary>
     <div><button class="btn" id="fieldGoNas">Zu NAS</button><button class="btn" id="fieldGoOrder" hidden>Zum Auftragsgebiet</button><button class="btn" id="fieldPoints">Zu Messpunkten</button><button class="btn" id="fieldBox">Plotbox</button><button class="btn" id="fieldPrint">Drucken</button>
@@ -424,8 +466,8 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 </div>
 <button class="btn dock-action" id="rissMenuOpen"><span class="dock-icon" aria-hidden="true">⬡</span> Riss</button>
 <div id="rissBar" hidden>
-  <strong id="rissCount"></strong><p id="rissHint" role="status" aria-live="polite"></p>
-  <div class="row"><button id="rissPop" class="btn" type="button">Letzten Punkt lösen</button>
+  <select id="quickDash" aria-label="Linientyp"><option value="solid">Durchgezogen</option><option value="dash">Gestrichelt</option><option value="dot">Gepunktet</option></select> <strong id="rissCount"></strong><p id="rissHint" role="status" aria-live="polite"></p>
+  <div class="row"><button id="rissPop" class="btn" type="button">Zurück</button>
     <button id="rissFinish" class="btn on" type="button">Übernehmen</button>
     <button id="rissCancel" class="btn" type="button">Abbrechen</button></div>
 </div>
@@ -649,7 +691,8 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
   <label><input id="fieldLayer_names" type="checkbox"> Punktnamen</label>
   <label><input id="fieldLayer_codes" type="checkbox"> Punktcodes</label>
   <label><input id="fieldLayer_drawing" type="checkbox"> HWR-Zeichnung</label>
-  <p id="fieldNasStatus" role="status"></p>
+  <label>NAS-Stil <select id="nasStyle"><option value="farbe">Katasterfarben</option><option value="grau">Grau</option><option value="linien">Nur Konturen</option></select></label>
+<label><input type="checkbox" id="showQuality"> GST und VW auf der Karte</label><p id="fieldNasStatus"  role="status"></p>
   <div id="fieldNasSetup" hidden>
     <p class="hint">Nur Angaben aus den NAS-Unterlagen übernehmen.</p>
     <label>EPSG-Code, wenn er in der Datei fehlt <input id="fieldNasEpsg" inputmode="numeric" placeholder="z. B. 25832"></label>
@@ -807,7 +850,7 @@ const COARSE = window.matchMedia && window.matchMedia('(pointer:coarse)').matche
 function toast(msg,type='info',ms=3800){
   try{
     const el=document.createElement('div'); el.className='toast '+type; el.textContent=msg;
-    $('toasts').appendChild(el);
+    if(type==='ok'||type==='info'){for(const old of $('toasts').querySelectorAll('.ok,.info'))old.remove();ms=Math.min(ms,2100)}$('toasts').appendChild(el);
     setTimeout(()=>{el.style.opacity='0'; setTimeout(()=>el.remove(),400);},ms);
   }catch(e){ console.warn(msg); }
 }
@@ -900,8 +943,8 @@ function applyState(str){
   }
   gnLoad(d.gnss); mdLoad(d.measureData);
 }
-function undo(){ if(S.hi>0){ S.hi--; applyState(S.hist[S.hi]); status(); requestRender(); } }
-function redo(){ if(S.hi<S.hist.length-1){ S.hi++; applyState(S.hist[S.hi]); status(); requestRender(); } }
+function undo(){studioDismiss(); if(S.hi>0){ S.hi--; applyState(S.hist[S.hi]); status(); requestRender(); } }
+function redo(){studioDismiss(); if(S.hi<S.hist.length-1){ S.hi++; applyState(S.hist[S.hi]); status(); requestRender(); } }
 
 /* ==========================================================================
    2) DATENMODELL / GEOMETRIE-HELFER (inkl. Rotation für line & rect)
@@ -1093,14 +1136,14 @@ function drawMapLayer(c,forExport){
   const LW=mm=>mm/m;           // Blatt-mm -> Karten-Meter
   const L=MAP.layers,dark=!forExport&&F.mode&&fieldUi.dark;
   c.lineJoin='round'; c.lineCap='round';
-  if(L.nutzung){ c.lineWidth=LW(0.12); c.strokeStyle=dark?'#809e94':'#9aa7ad'; c.fillStyle=dark?'#28413d':'rgba(150,175,150,0.14)';
+  if(L.nutzung&&MD.nasStyle!=="linien"){ c.lineWidth=LW(0.12); c.strokeStyle=dark?'#809e94':'#9aa7ad'; c.fillStyle=dark?'#28413d':'rgba(150,175,150,0.14)';
     for(const f of MAP.byLayer.nutzung){ if(f.kind==='poly'){ c.fill(f.path); c.stroke(f.path);} else c.stroke(f.path); } }
   if(L.gebaeude){ c.fillStyle=dark?'#53605e':'rgba(120,120,125,0.45)'; c.strokeStyle=dark?'#b4c5c0':'#3a3a3e'; c.lineWidth=LW(0.25);
-    for(const f of MAP.byLayer.gebaeude){ if(f.kind==='poly') c.fill(f.path); c.stroke(f.path); } }
+    for(const f of MAP.byLayer.gebaeude){ if(MD.nasStyle!=='grau')c.fillStyle=dark?'#835d56':'#edc3b9';if(f.kind==='poly'&&MD.nasStyle!=='linien') c.fill(f.path); c.stroke(f.path); } }
   if(L.flurstueck){ c.strokeStyle=dark?'#bed5cf':'#26303a'; c.lineWidth=LW(0.18);
     for(const f of MAP.byLayer.flurstueck) c.stroke(f.path); }
-  if(L.punkte){ c.fillStyle='#b02020'; const r=LW(0.4);
-    for(const f of MAP.byLayer.punkte){ for(const p of f.pts||[]){ c.beginPath(); c.arc(p[0],p[1],r,0,6.2832); c.fill(); } } }
+  if(L.punkte&&(!F.mode||forExport)){ c.fillStyle='#b02020'; const r=LW(0.4);
+    for(const f of MAP.byLayer.punkte){ for(const [idx,p] of (f.pts||[]).entries()){if(MD.omit?.has("nas:"+MAP.gnKey+":"+f.oid+":"+idx))continue; c.beginPath(); c.arc(p[0],p[1],r,0,6.2832); c.fill(); } } }
   // Hervorhebung Suchtreffer
   if(MAP.highlight){
     const t=(performance.now()-MAP.highlight.t0)/1000, pulse=0.45+0.35*Math.abs(Math.sin(t*3));
@@ -1508,7 +1551,7 @@ function onUp(e){
     if(gesture&&gesture.pan){
       gesture=null;
       if(rec?.riss&&rec.moved<5&&rissActive())rissPick(evWorld(e));
-      else if(F.mode&&S.tool==='hand'&&rec&&rec.moved<5&&e.button===0)fieldTapGeometry(evWorld(e),e.pointerType);
+      else if(F.mode&&S.tool==='hand'&&rec&&rec.moved<5&&e.button===0)studioTap(evWorld(e),e.pointerType);
       return;
     }
     if(!rec||rec.suppressed) return;
@@ -2159,6 +2202,7 @@ function parseNAS(text){
     else f.anchor=[(fminx+fmaxx)/2,(fminy+fmaxy)/2];
   }
   // Eigentümerauflösung
+  indexNas(feats,byOid);
   const owners=resolveOwners(feats,byOid,relStore);
   const dt=performance.now()-t0;
   return {feats,owners,dt,geomCount,anchor,bbox,geoMeta,swap,key:gnMapKey(text)};
@@ -2247,9 +2291,9 @@ function loadNASText(text,fileName,axis=null){
     F.nasError='';
     if(F.mode){
       $('swapEN').checked=res.swap;
-      F.layers.nas=true;$('fieldLayer_nas').checked=true;
+      pointView.nas=!MD.points.some(p=>fieldPoint(p)&&!p.gps&&!p.calculation);F.layers.nas=true;$('fieldLayer_nas').checked=true;
       if(F.rissView)fieldSetRissView(false);
-      fieldAlignNas();fieldFitNas();fieldNasNotice();
+      fieldAlignNas();fieldFitNas();fieldNasNotice();studioSync();
     }
     $('mapInfo').textContent=`${fileName}: ${res.feats.length} Objekte (FL ${c.flurstueck}, GEB ${c.gebaeude}, NUT ${c.nutzung}, PKT ${c.punkte}, TXT ${c.text}) · ${MAP.index.n.toLocaleString('de-DE')} Stützpunkte · ${nf(res.dt/1000,2)} s`;
     gnRefreshList();
@@ -2779,7 +2823,7 @@ const TOOLS=[
 function setTool(t){
   commitText();
   S.tool=t; [...document.querySelectorAll('.tool[data-tool]')].forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
-  if(t!=='rw'){ S.chain=null; S.house=null; }
+  if(t!=='hand')workControl=false;if(t!=='rw'){ S.chain=null; S.house=null; }
   if(!rissActive()){RISS.ids=[];RISS.note='';}
   rissSync();
   fieldUi.move=false;
@@ -3689,8 +3733,8 @@ function gnDraw(c,layer,names){
     c.fillStyle=layer.pointColor||'#fff';
     c.strokeStyle=layer.pointColor?'#fff':'#00696c'; c.fill(); c.stroke();
     if(names&&p.name){
-      c.strokeStyle='#fff'; c.lineWidth=.68; c.strokeText(p.name,p.x+1.6,p.y);
-      c.fillStyle=layer.pointColor||'#005658'; c.fillText(p.name,p.x+1.6,p.y);
+      c.strokeStyle='#fff'; c.lineWidth=.68; c.strokeText(p.name,p.x+1.6,p.y-1.6);
+      c.fillStyle=layer.pointColor||'#005658'; c.fillText(p.name,p.x+1.6,p.y-1.6);
       c.strokeStyle='#00696c'; c.lineWidth=.42;
     }
   }
@@ -3747,9 +3791,9 @@ function gnInit(){
 
 /* Dateiimport für Messpunkte. Alle Daten bleiben lokal im Projekt. */
 const MD={points:[],lines:[],visible:true,names:true,mapConfirmed:null,rows:[],fields:[],mapping:{},selected:[],valid:[],fileText:'',fileName:'',limit:200,edit:null};
-const MD_KEYS=['name','code','e','n','z','note'];
-const MD_LABELS={name:'Punktnummer / Name',code:'Punktcode',e:'Ostwert / Rechtswert',n:'Nordwert / Hochwert',z:'Höhe',note:'Bemerkung'};
-const MD_ALIASES={
+const MD_KEYS=['name','code','e','n','z','note','dh','gst','vw','kind','sig'];
+const MD_LABELS={dh:'Datenerhebung',gst:'Genauigkeitsstufe',vw:'Vertrauenswürdigkeit',kind:'Punktart',sig:'Signatur',name:'Punktnummer / Name',code:'Punktcode',e:'Ostwert / Rechtswert',n:'Nordwert / Hochwert',z:'Höhe',note:'Bemerkung'};
+const MD_ALIASES={dh:['dh','datenerhebung'],gst:['gst','genauigkeitsstufe'],vw:['vw','vwl','vertrauenswuerdigkeit'],kind:['punktart','pointtype'],sig:['signatur','signaturnummer'],
   name:['id','nr','nummer','punkt','punktnr','punktnummer','punktname','name','pointid','pointname','pointnumber','p'],
   code:['code','punktcode','pc','pointcode','kennung'],
   e:['e','east','easting','ost','ostwert','rechtswert','rw','y','utm_e_m','utme','x'],
@@ -3881,7 +3925,7 @@ function mdPreview(){
   if(required) for(let i=0;i<MD.rows.length;i++){
     const r=MD.rows[i],e=mdNum(r[m.e]),n=mdNum(r[m.n]),z=m.z>=0?mdNum(r[m.z]):null;
     if(e===null||n===null||(m.z>=0&&String(r[m.z]??'').trim()!==''&&z===null)){invalid++;continue;}
-    MD.valid.push({name:String(r[m.name]??'').trim()||String(i+1),code:String(r[m.code]??'').trim(),
+    MD.valid.push({...Object.fromEntries(['dh','gst','vw','kind','sig'].map(k=>[k,String(r[m[k]]??'').trim()])),name:String(r[m.name]??'').trim()||String(i+1),code:String(r[m.code]??'').trim(),
       e,n,z,note:String(r[m.note]??'').trim()});
   }
   const header=document.createElement('tr');
@@ -3937,8 +3981,8 @@ function mdMapInfo(){
     'Kartenbezug unklar. NAS-Unterlagen prüfen und EPSG-Code bestätigen. Bei GK erwartet diese Funktion N/E in der NAS; E/N-Tausch vor dem Laden einstellen.';
   $('mdConfirmMap').disabled=!MAP.loaded||!MAP.gnMeta?.missing||MAP.gnMeta.refs.size>1;
 }
-function mdProject(){return {points:MD.points,lines:MD.lines,visible:MD.visible,names:MD.names,mapConfirmed:MD.mapConfirmed,layout:LAYOUT.frame};}
-function mdLoad(d){
+function mdProject(){return {sketch:MD.sketch,omit:[...(MD.omit||[])],nasStyle:MD.nasStyle,quality:MD.quality,points:MD.points,lines:MD.lines,visible:MD.visible,names:MD.names,mapConfirmed:MD.mapConfirmed,layout:LAYOUT.frame};}
+function mdLoad(d){MD.sketch=d?.sketch||null;MD.omit=new Set(d?.omit||[]);MD.nasStyle=d?.nasStyle;MD.quality=d?.quality;
   LAYOUT.frame=layoutRead(d?.layout);
   MD.points=Array.isArray(d?.points)?d.points.filter(p=>p&&typeof p.id==='string'&&Number.isFinite(p.e)&&Number.isFinite(p.n)):[];
   MD.lines=Array.isArray(d?.lines)?d.lines.filter(l=>l&&Array.isArray(l.ids)&&l.ids.length>=2&&l.ids.every(id=>MD.points.some(p=>p.id===id))):[];
@@ -4001,8 +4045,8 @@ function mdCsv(){
     else if(/^[\s\uFEFF]*[=+\-@\t\r\n]/.test(s))s="'"+s;
     return '"'+s.replace(/"/g,'""')+'"';
   };
-  const rows=[['Punktnummer','Punktcode','Ostwert','Nordwert','Hoehe','EPSG','Hoehenbezug','Bemerkung'],
-    ...MD.points.map(p=>[p.name,p.code,p.e,p.n,p.z,p.crs,p.height,p.note])];
+  const rows=[['Punktnummer','Punktcode','Ostwert','Nordwert','Hoehe','EPSG','Hoehenbezug','Bemerkung','GST','VW','Punktart','Signatur'],
+    ...MD.points.map(p=>[p.name,p.code,p.e,p.n,p.z,p.crs,p.height,p.note,p.gst,p.vw,p.kind,p.sig])];
   download(new Blob(['\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),'Messpunkte_'+stamp()+'.csv');
 }
 function mdInit(){
@@ -4024,7 +4068,7 @@ function mdInit(){
       toast('Name und gültige Koordinaten eingeben.','warn');return;
     }
     const crs=Number($('mdEditCrs').value)||null;
-    if(crs!==p.crs) MD.lines=MD.lines.filter(l=>!l.ids.includes(p.id));
+    if(book().pts.some(n=>n.ref===p.id)){toast('Zuerst die Zuordnung zur Skizzenecke lösen.','warn');return}if(crs!==p.crs) MD.lines=MD.lines.filter(l=>!l.ids.includes(p.id));
     Object.assign(p,{name:$('mdEditName').value.trim(),code:$('mdEditCode').value.trim(),e,n,z,crs,
       height:$('mdEditHeight').value.trim(),note:$('mdEditNote').value.trim()});
     MD.edit=null;$('mdEditBox').hidden=true;mdChange();
@@ -4069,12 +4113,12 @@ function mdInit(){
     recentImported=MD.valid.map(p=>({...p,original:{...p,crs,height},id:mdUid(),crs,height,source:MD.fileName}));
     for(const p of recentImported)MD.points.push(p);
     MD.valid=[];MD.selected=[];$('mdImport').disabled=true;
-    const placed=F.mode?recentImported.filter(fieldPoint).length:0;
+    pointView.ids=null;pointView.nas=false;const placed=F.mode?recentImported.filter(fieldPoint).length:0;
     $('mdInfo').textContent=recentImported.length+' Punkte gespeichert'+(F.mode?
       ' · '+placed+' auf der Karte · '+(recentImported.length-placed)+' nur in der Liste.':'');
     $('mdShowMap').hidden=!placed;
     $('mdFile').value='';MD.fileText='';mdChange();
-    if(placed){F.layers.points=true;$('fieldLayer_points').checked=true;fieldFitPoints();}
+    if(placed){studioStarted=true;F.layers.points=true;$('fieldLayer_points').checked=true;fieldFitPoints();}
   };
   $('mdConfirmMap').onclick=()=>{
     const code=Number($('mdMapCode').value), refs=MAP.gnMeta?.refs;
@@ -4090,11 +4134,15 @@ function mdInit(){
     const pts=MD.selected.map(id=>MD.points.find(p=>p.id===id));
     if(pts.length<2)return;
     if(!pts[0].crs||!pts.every(p=>p.crs===pts[0].crs)){toast('Für eine Messlinie müssen alle Punkte denselben bekannten Bezug haben.','warn');return;}
-    MD.lines.push({id:mdUid(),ids:[...MD.selected]});MD.selected=[];mdChange();
+    if(F.mode&&pts.every(fieldPoint)){
+      try{S.objects.push(...rissBuild(MD.selected,pts.map(fieldPoint),'riss-line',RISS.color,RISS.wallColor))}catch(e){toast(e.message,'warn');return}
+    }else MD.lines.push({id:mdUid(),ids:[...MD.selected]});MD.selected=[];mdChange();
   };
   $('mdDelete').onclick=()=>{
     if(!MD.selected.length||!confirm('Ausgewählte Punkte und zugehörige Linien löschen?'))return;
-    const ids=new Set(MD.selected);MD.points=MD.points.filter(p=>!ids.has(p.id));
+    const ids=new Set(MD.selected);
+    if(F.mode&&book().pts.some(n=>ids.has(n.ref))){toast("Erst die Punktzuordnung lösen.","warn");return}if(F.mode&&S.objects.some(o=>[...Object.values(o.survey||{}),...(o.rissMeasure?.ids||[])].some(id=>ids.has(id)))){toast('Zuerst verknüpfte Risslinien und Maße entfernen.','warn');return}
+    MD.points=MD.points.filter(p=>!ids.has(p.id));
     MD.lines=MD.lines.filter(l=>!l.ids.some(id=>ids.has(id)));MD.selected=[];mdChange();
   };
   $('mdExport').onclick=mdCsv;mdLoad(null);
@@ -4119,9 +4167,9 @@ function layoutWorld(point){
   return {x:frame.x+(point.e-frame.e)*factor,y:frame.y+(frame.n-point.n)*factor};
 }
 function layoutSnap(point,tolerance){
-  if(F.mode?!F.layers.points:!MD.visible) return null;
+  if(!F.mode&&!MD.visible)return null;
   let best=null, nearest=tolerance;
-  for(const surveyPoint of MD.points){
+  for(const surveyPoint of workPoints(true)){
     const world=F.mode?fieldPoint(surveyPoint):LAYOUT.frame?layoutWorld(surveyPoint):mdWorld(surveyPoint);
     if(!world) continue;
     const distance=Math.hypot(world.x-point.x,world.y-point.y);
@@ -4292,7 +4340,7 @@ function init(){
   $('stWidthV').textContent=nf(S.style.width,2)+' mm';
   syncScaleUI(); pushHist(); status(); requestRender();
   if(!(window.jspdf&&window.jspdf.jsPDF)) toast('jsPDF nicht geladen (offline) – PDF-Export ist deaktiviert, PNG funktioniert.','warn',6000);
-  toast('Bereit. NAS-Datei per Drag & Drop oder über „NAS-Datei laden“ importieren.','info',4500);
+
 }
 /* HWR Außendienst. Eine feste metrische Zeichenebene hält HWR-Objekte unabhängig
    von Ansichtszoom, Arbeitsrahmen und Ausgabemaßstab an ihrer Position. */
@@ -4494,7 +4542,7 @@ function fieldFit(bounds,maxZoom=Infinity){
   fieldCenter({x:bounds.x+bounds.w/2,y:bounds.y+bounds.h/2},Math.min(maxZoom,zoom));
 }
 function fieldFitPoints(){
-  const points=MD.points.map(fieldPoint).filter(Boolean);
+  const points=MD.points.filter(p=>pointVisible(p)&&(!p.gps||book().gps)).map(fieldPoint).filter(Boolean);
   if(!points.length){
     if(!$('mdDialog').open)$('btnMeasureImport').click();
     const status=$('mdNavigationStatus');
@@ -4522,7 +4570,7 @@ function fieldGoNas(){
     return;
   }
   if(F.rissView)fieldSetRissView(false);
-  F.layers.nas=true;$('fieldLayer_nas').checked=true;fieldNasNotice();
+  pointView.nas=true;pointView.ids=null;F.layers.nas=true;$('fieldLayer_nas').checked=true;fieldNasNotice();studioSync();
   if($('fieldLayersDialog').open)$('fieldLayersDialog').close();
   fieldFitNas();
 }
@@ -4550,12 +4598,12 @@ function fieldNasApply(){
   fieldAlignNas();pushHist();fieldGoNas();
 }
 function fieldStart(){fieldCenter(fieldWorld(549000,5802000),.14);}
-function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.codes){
+function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.codes,printing=false){
   const result={points:new Map(),lines:[],pointColor:RISS.pointColor};
   if(!points)return result;
   for(const p of MD.points){
     const w=fieldPoint(p);
-    if(w)result.points.set(p.id,{...w,name:[names?p.name:'',codes?p.code:''].filter(Boolean).join(' · ')});
+    if(w&&(printing||pointVisible(p))&&!p.sketchOnly&&(!p.gps||(!printing&&MD.sketch?.gps)))result.points.set(p.id,{...w,name:[names?p.name:'',codes?p.code:'',MD.quality?'GST '+(p.gst||'–')+' VW '+(p.vw||'–'):''].filter(Boolean).join(' · ')});
   }
   for(const line of MD.lines){
     const vertices=line.ids.map(id=>result.points.get(id));
@@ -4575,7 +4623,7 @@ function fieldLineResolved(object,lookup=MD.points){
   }
   return resolved;
 }
-function fieldInspect(w){
+function fieldInspect(w){const nearby=workNear(w,18);if(nearby.length){workDetail(nearby[0][0]);return true}
   const tol=18/K(), near=layoutSnap(w,tol);
   if(near?.pointId){
     const p=MD.points.find(item=>item.id===near.pointId);
@@ -4922,11 +4970,11 @@ function fieldPaint(){
     else fieldMonitorTiles();
   }
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  ctx.clearRect(0,0,CW,CH);ctx.fillStyle=F.rissView?'#18252e':fieldTheme('#edf2eb','#111d1d');ctx.fillRect(0,0,CW,CH);
+  ctx.clearRect(0,0,CW,CH);ctx.fillStyle=fieldTheme('#fbfbfa','#191c21');ctx.fillRect(0,0,CW,CH);
   ctx.save();
   const k=K();
   ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);
-  if(F.rissView)rissDrawGrid(ctx,k);
+  if(F.rissView)studioGrid(ctx,k);
   if(!F.rissView&&F.layers.online){
     ctx.save();ctx.globalAlpha=fieldTheme(1,.70);
     if(F.basemap==='alkis'&&F.onlineImage){
@@ -4940,9 +4988,9 @@ function fieldPaint(){
     drawMapLabels(ctx,{mode:'screen',labels:true});
   }
   if(!F.rissView)orderDraw(ctx,k);
-  gnDraw(ctx,fieldLayer(),true);
+  studioMeasurements(ctx,k);
   if(F.layers.drawing){
-    if(F.rissView)rissFocusDraw(ctx,k,S.objects.map(object=>fieldLineResolved(object)));
+    if(F.rissView&&fieldUi.dark)rissFocusDraw(ctx,k,S.objects.map(object=>fieldLineResolved(object)));
     else for(const o of S.objects){
       const visible=fieldLineResolved(o);
       const red=fieldUi.dark&&visible.color?.toLowerCase()==='#c52222';
@@ -4955,7 +5003,7 @@ function fieldPaint(){
   const current=S.tool==='select'&&F.layers.drawing?rissSelected():null;
   fieldUpdateSelection(current);
   if(F.layers.drawing)drawOverlays();
-  rissDraw();
+  rissDraw();workPaint();studioPaint();
 }
 const fieldGeo={message:'Standort noch nicht abgefragt.',help:'Fordere den Gerätestandort an. Wenn eine Freigabe nötig ist, fragt dein Browser nach.',permission:null,requesting:false,requestId:0};
 function fieldGeoBlock(){
@@ -5097,7 +5145,7 @@ function fieldOpenProject(raw,legacyLoad){
   const saved=data.field?.version===1?data.field:null;
   rissRestoreColors(saved?.rissColors||{color:saved?.rissColor,wallColor:saved?.rissColor});
   rissSetWallDash(saved?.rissWallDash);
-  fieldMode(saved?.mode===true);
+  workControl=false;  studioReset();fieldMode(saved?.mode===true);
   F.nas=null;F.nasError='';F.order=orderRestore(saved?.order);F.box=fieldValidRect(saved?.box)?saved.box:null;
   F.location=null;F.basemap=fieldBasemapSource(saved?.basemap);F.rissView=F.mode&&saved?.rissView===true;fieldBasemapReset();fieldRissViewSync();
   F.layers={online:true,nas:true,points:true,names:true,codes:true,drawing:true,...saved?.layers};
@@ -5107,6 +5155,14 @@ function fieldOpenProject(raw,legacyLoad){
   else F.print={format:'A4',orient:'landscape',scale:500,center:null,online:false,nas:true,points:true,names:true,codes:true,drawing:true};
   if(MAP.loaded)$('btnMapClear').onclick();
   legacyLoad(raw);
+  if(F.mode&&MD.lines.length){
+   const points=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+   MD.lines=MD.lines.filter(line=>{
+    const v=line.ids.map(id=>points.get(id));if(!v.every(Boolean))return true;
+    for(let i=1;i<v.length;i++)S.objects.push(rissLine(v[i-1],v[i],'#00696c',line.ids.slice(i-1,i+1)));
+    return false;
+   });pushHist();
+  }
   if(typeof saved?.nas?.text==='string'){
     MAP.swapEN=!!saved.nas.swap;$('swapEN').checked=MAP.swapEN;
     loadNASText(saved.nas.text,saved.nas.name||'Projekt-NAS',saved.nas.axis||null);
@@ -5117,7 +5173,7 @@ function fieldOpenProject(raw,legacyLoad){
   if(F.mode&&saved?.view?.center&&Number.isFinite(saved.view.zoom))fieldCenter(saved.view.center,saved.view.zoom);
   else if(F.mode)fieldStart();
   else fitView();
-  $('fieldDemoBadge').hidden=!MD.points.some(p=>p.source==='Beispiel · künstliche Messpunkte');
+  studioSync();$('fieldDemoBadge').hidden=!MD.points.some(p=>p.source==='Beispiel · künstliche Messpunkte');
 }
 function fieldSyncLayers(){
   for(const key of Object.keys(F.layers))$('fieldLayer_'+key).checked=!!F.layers[key];
@@ -5331,9 +5387,16 @@ function fieldPrintCanvas(c,g,p,image,drawObjects=true){
   c.beginPath();c.rect(g.margin,g.margin,g.dw,g.dh);c.clip();
   if(image)c.drawImage(image,g.margin,g.margin,g.dw,g.dh);
   c.translate(g.margin-g.box.x*g.k,g.margin-g.box.y*g.k);c.scale(g.k,g.k);
-  if(p.nas&&fieldNasCode()){drawMapLayer(c,true);drawMapLabels(c,{mode:'export',labels:true,pxPerMm:g.k,bounds:g.box});}
+  if(p.nas&&fieldNasCode()){drawMapLayer(c,true);drawMapLabels(c,{mode:'export',labels:true,pxPerMm:g.k,bounds:g.box});
+    if(MAP.layers.punkte&&p.names){
+     c.save();c.font='2.5px system-ui';c.fillStyle='#17576b';c.textAlign='left';
+     for(const pt of nasPoints()){const w=fieldPoint(pt);if(w)c.fillText(pt.name+(MD.quality?' GST '+(pt.gst||'–')+' VW '+(pt.vw||'–'):''),w.x+1,w.y-1)}
+     c.restore();
+    }
+  }
+  if(p.drawing)studioRender(c,1,true);
   if(drawObjects){
-    if(p.points)gnDraw(c,fieldLayer(true,p.names,p.codes),p.names||p.codes);
+    if(p.points)gnDraw(c,fieldLayer(true,p.names,p.codes,true),p.names||p.codes);
     if(p.drawing)for(const o of S.objects)drawObj(c,fieldLineResolved(o),{mode:'export'});
   }
   c.restore();
@@ -5361,7 +5424,7 @@ function fieldPrintPdf(p,g,image,background){
   doc.saveGraphicsState();
   doc.rect(g.margin,g.margin,g.dw,g.dh,null);doc.clip();doc.discardPath();
   if(p.points){
-    const layer=fieldLayer(true,p.names,p.codes);
+    const layer=fieldLayer(true,p.names,p.codes,true);
     const printed={points:new Map([...layer.points].map(([id,q])=>[id,{...g.at(q),name:q.name}])),
       lines:layer.lines.map(l=>({...l,points:l.points.map(g.at)})),pointColor:layer.pointColor};
     gnPdf(doc,printed,p.names||p.codes,{w:g.w,h:g.h});
@@ -5394,7 +5457,7 @@ async function fieldPrintExport(kind){
     const name='HWR-Aussendienst_1-'+p.scale+'_'+stamp();
     if(kind==='pdf'){
       let background=null;
-      if(image||p.nas&&fieldNasCode()){
+      if(image||p.nas&&fieldNasCode()||p.drawing&&MD.sketch?.pts?.length){
         fieldPrintCanvas(c,g,p,image,false);
         background=canvas.toDataURL('image/png');
       }
@@ -5610,7 +5673,7 @@ function rissUpdateLabel(object,axis,distance){
     Math.atan2(Math.sin(axis.angle-ref.angle),Math.cos(axis.angle-ref.angle)):0;
   const anchor=rotPt(g,ref.base,deltaAngle);
   const next={x:anchor.x+base.x-ref.base.x,y:anchor.y+base.y-ref.base.y};
-  object.text=rissFormat(distance);
+  object.text=object.control>0?'K '+nf(object.control,2)+' m':rissFormat(distance);
   object.x+=next.x-g.x+(oldWidth-textMetrics(object).w)/2;object.y+=next.y-g.y;
   object.origin=next;object.rot=(object.rot||0)+deltaAngle;
   ref.base=base;ref.angle=axis.angle;
@@ -5621,7 +5684,7 @@ function rissSyncWall(wall){
   for(const label of S.objects)if(label.rissMeasure?.wallId===wall.id)rissUpdateLabel(label,axis,axis.length);
 }
 function rissRefreshMeasures(){
-  const points=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const points=new Map(workPoints().map(p=>[p.id,fieldPoint(p)]));
   const walls=new Map(S.objects.filter(o=>o.type==='line').map(o=>[o.id,o]));
   const paired=new Map();
   for(const wall of walls.values())if(wall.survey)paired.set(JSON.stringify([wall.survey[1],wall.survey[2]]),wall);
@@ -5644,7 +5707,7 @@ function rissRefreshMeasures(){
   }
 }
 function rissMeasureAxis(ref){
-  const lookup=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const lookup=new Map(workPoints().map(p=>[p.id,fieldPoint(p)]));
   const wall=ref.wallId&&S.objects.find(item=>item.id===ref.wallId);
   const [a,b]=ref.ids.map(id=>lookup.get(id));
   return ref.wallId?(wall&&rissWallAxis(fieldLineResolved(wall))):(a&&b&&rissAxis(a,b));
@@ -5672,9 +5735,9 @@ function rissAlignFoot(){
   if(Math.abs(rissWrapAngle(angle-(object.rot||0)))<1e-8)return;
   object.rot=angle;pushHist();requestRender();
 }
-function rissStart(type){
+function rissStart(type){workControl=false;workCursor=null;workSegments=[];if(nasPoints().length){F.layers.nas=true;MAP.layers.punkte=true;if(!MD.points.length)fieldSetRissView(false)}
   if(!F.mode)return;
-  if(!MD.points.some(fieldPoint)){
+  if(!workPoints().some(fieldPoint)){
     if($('rissMenu').open)$('rissMenu').close();
     toast('Importiere zuerst Messpunkte mit passendem Koordinatenbezug.','warn');return;
   }
@@ -5684,32 +5747,28 @@ function rissStart(type){
   setTool(type);rissSync();
 }
 function rissPick(point){
-  const nearest=layoutSnap(point,19/K());
-  if(!nearest?.pointId){
-    RISS.note='Kein Messpunkt getroffen. Zoome näher heran oder tippe auf das Punktsymbol.';
-  }else if(RISS.ids.includes(nearest.pointId)){
-    RISS.note='Punkt ist schon gewählt. Zum Korrigieren „Letzten Punkt lösen“ nutzen.';
-  }else{
-    RISS.ids.push(nearest.pointId);RISS.note='';
-  }
-  rissSync();requestRender();
+ const hits=workNear(point,19);
+ if(!hits.length){RISS.note='Kein Punkt getroffen. Näher heranzoomen.';rissSync();return}
+ if(hits.length>1&&hits[1][1]-hits[0][1]<3)return workList(hits.map(r=>r[0]));
+ workPick(hits[0][0].id);
 }
 function rissFinish(){
   const tool=RISS_TOOLS[S.tool];
   if(!tool||RISS.ids.length<tool.minimum)return;
-  const points=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const points=new Map(workPoints().map(p=>[p.id,fieldPoint(p)]));
   const vertices=RISS.ids.map(id=>points.get(id));
   try{
     if(vertices.some(p=>!p))throw Error('Mindestens ein gewählter Messpunkt ist nicht mehr verfügbar.');
     const objects=rissBuild(RISS.ids,vertices,S.tool,RISS.color,RISS.wallColor);
+    if(S.tool!=='riss-chain')objects.filter(o=>o.rissEdge).forEach((o,j)=>o.dash=j<RISS.ids.length-1?workSegments[j]||RISS.wallDash:RISS.wallDash);
     S.objects.push(...objects);RISS.ids=[];RISS.note='';
-    S.sel.clear();setTool('select');pushHist();status();requestRender();
-    toast('Riss und Maße angelegt. Maßtext antippen, um ihn zu verschieben oder zu drehen.','ok');
+    S.sel.clear();setTool('hand');workControl=true;pushHist();status();requestRender();
+    toast('Wand antippen oder mit Kontrolle alle Wandmaße öffnen.','ok');
   }catch(error){RISS.note=error.message;rissSync();}
 }
 function rissSync(){
   const bar=$('rissBar'),tool=RISS_TOOLS[S.tool];
-  bar.hidden=!rissActive();
+  $('quickDash').value=RISS.wallDash;bar.hidden=!rissActive();
   if(bar.hidden)return;
   $('rissCount').textContent=tool.label+' · '+RISS.ids.length+' Punkte';
   $('rissHint').textContent=RISS.note||tool.hint;
@@ -5718,16 +5777,17 @@ function rissSync(){
 }
 function rissDraw(){
   if(!rissActive()||!RISS.ids.length)return;
-  const lookup=new Map(MD.points.map(p=>[p.id,fieldPoint(p)]));
+  const lookup=new Map(workPoints().map(p=>[p.id,fieldPoint(p)]));
   const coords=RISS.ids.map(id=>lookup.get(id)).filter(Boolean).map(p=>w2s(p.x,p.y));
   if(!coords.length)return;
   ctx.save();
   ctx.strokeStyle=S.tool==='riss-chain'?RISS.color:RISS.wallColor;ctx.lineWidth=2;ctx.lineCap='round';
   ctx.setLineDash(S.tool==='riss-chain'?[6,3]:dashArray(RISS.wallDash,ctx.lineWidth));
-  ctx.beginPath();ctx.moveTo(coords[0].x,coords[0].y);
-  for(const p of coords.slice(1))ctx.lineTo(p.x,p.y);
-  if(S.tool==='riss-ring'&&coords.length>2)ctx.closePath();
-  ctx.stroke();ctx.setLineDash([]);ctx.font='12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let i=1;i<coords.length;i++){
+    if(S.tool!=='riss-chain')ctx.setLineDash(dashArray(workSegments[i-1]||RISS.wallDash,2));
+    ctx.beginPath();ctx.moveTo(coords[i-1].x,coords[i-1].y);ctx.lineTo(coords[i].x,coords[i].y);ctx.stroke();
+  }
+  ctx.setLineDash([]);ctx.font='12px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
   coords.forEach((p,i)=>{
     ctx.beginPath();ctx.arc(p.x,p.y-13,8,0,Math.PI*2);
     ctx.fillStyle=RISS.pointColor;ctx.fill();ctx.fillStyle='#fff';ctx.fillText(String(i+1),p.x,p.y-13);
@@ -5819,6 +5879,8 @@ function fieldDemo(){
     '<gml:Polygon srsName="EPSG:25832"><gml:exterior><gml:LinearRing><gml:posList>'+p(ring)+
     '</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></adv:'+kind+'></gml:featureMember>';
   const xml='<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:adv="urn:hwr:demo">'+
+    '<gml:featureMember><adv:AX_Grenzpunkt gml:id="GP"><adv:punktkennung>GP 501</adv:punktkennung></adv:AX_Grenzpunkt></gml:featureMember>'+
+    '<gml:featureMember><adv:AX_PunktortTA gml:id="PO"><adv:istTeilVon xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="urn:adv:oid:GP"/><adv:genauigkeitsstufe>2100</adv:genauigkeitsstufe><adv:vertrauenswuerdigkeit>1200</adv:vertrauenswuerdigkeit><gml:Point srsName="EPSG:25832"><gml:pos>548992 5802009</gml:pos></gml:Point></adv:AX_PunktortTA></gml:featureMember>'+
     feature('AX_Flurstueck','demo-a',12,[[-18,14],[18,14],[18,-13],[-18,-13],[-18,14]])+
     feature('AX_Flurstueck','demo-b',13,[[18,14],[31,14],[31,-13],[18,-13],[18,14]])+
     feature('AX_Gebaeude','demo-c',null,[[21,6],[28,6],[28,-4],[21,-4],[21,6]])+'</gml:FeatureCollection>';
@@ -5826,7 +5888,7 @@ function fieldDemo(){
   F.layers.online=false;fieldBasemapReset();
   F.layers.points=true;F.layers.names=true;F.layers.codes=false;
   MD.points=[[-6,4],[6,4],[6,-4],[-6,-4]].map(([x,y],i)=>({
-    id:'hwr-demo-'+i,e:e+x,n:n+y,crs:25832,z:null,name:String(i+1),code:'',source:'Beispiel · künstliche Messpunkte'
+    id:'hwr-demo-'+i,e:e+x,n:n+y,crs:25832,z:null,name:String(i+1),code:'GE',kind:'Gebäudeecke',source:'Beispiel · künstliche Messpunkte'
   }));
   $('fieldDemoBadge').hidden=false;
   // Das Beispiel ist der Ausgangszustand. Die Historie beginnt mit Karte und Punkten gemeinsam.
@@ -5835,7 +5897,7 @@ function fieldDemo(){
   rissStart('riss-ring');
   if(new URLSearchParams(location.search||'').get('riss')==='1')fieldSetRissView(true);
   const area=fieldBounds(MD.points.map(fieldPoint));
-  fieldFit({x:area.x-18,y:area.y-22,w:area.w+36,h:area.h+44});
+  fieldFit({x:area.x-5,y:area.y-8,w:area.w+10,h:area.h+16});
   if(S.view.zoom>2.25)fieldCenter({x:area.x+area.w/2,y:area.y+area.h/2},2.25);
   return true;
 }
@@ -5899,11 +5961,240 @@ function fieldWorkspaceInit(){
   if(new URLSearchParams(location.search||'').get('demo')==='1')fieldDemo();
 }
 
-init();
+let workBlank=false,workControl=false,workCursor=null;
+let workSegments=[];const workDash=['solid','dash','dot'],workStyles=['Durchgezogen','Gestrichelt','Gepunktet'];
+const workTrust={'1100':'Ausgleichung','1200':'Berechnung','1300':'Bestimmungsverfahren','1400':'ohne Kontrolle'};
+function indexNas(feats,lookup){
+ const reverse=new Map(),symbols=new Map();
+ for(const r of lookup.values()){
+  for(const id of allHrefs(r.el,'bestehtAus'))reverse.set(id,r);
+  if(r.name.startsWith('AP_'))for(const id of allHrefs(r.el,'dientZurDarstellungVon')){
+   const sig=textOf(r.el,'signaturnummer');if(sig)symbols.set(id,sig);
+  }
+ }
+ for(const f of feats){
+  if(f.layer!=='punkte'||!f.pts.length)continue;
+  const loc=lookup.get(f.oid);if(!loc)continue;
+  const parent=lookup.get(hrefOf(loc.el,'istTeilVon'))||reverse.get(f.oid)||loc;
+  const get=k=>textOf(loc.el,k)||textOf(parent.el,k)||'';
+  f.info={name:get('punktkennung')||get('punktnummer')||parent.oid||f.oid,kind:parent.name.replace(/^AX_/,''),
+   sig:get('signaturnummer')||symbols.get(parent.oid)||symbols.get(f.oid)||'',mark:get('abmarkung_Marke')||get('vermarkung_Marke'),
+   dh:get('datenerhebung'),gst:get('genauigkeitsstufe'),vw:get('vertrauenswuerdigkeit'),status:get('koordinatenstatus'),source:'NAS · '+f.name,nas:true};
+ }
+}
+let nasCache={};
+function nasPoints(){
+ if(!MAP.loaded)return [];
+ const crs=fieldNasCode();
+ if(nasCache.features!==MAP.features||nasCache.crs!==crs){
+  const items=[];
+  for(const f of MAP.byLayer.punkte||[])if(f.info)f.pts.forEach(([x,y],i)=>items.push({...f.info,id:'nas:'+MAP.gnKey+':'+f.oid+':'+i,e:x+MAP.anchor.e,n:y+MAP.anchor.n,crs}));
+  nasCache={features:MAP.features,crs,items};
+ }
+ return nasCache.items.filter(p=>!MD.omit?.has(p.id));
+}
+function workPoints(visible=false){
+ if(!F.mode)return MD.points;
+ const nas=visible&&(!pointView.nas||!F.layers.nas||F.rissView||!MAP.layers.punkte)?[]:nasPoints();
+ return (visible&&!F.layers.points?[]:visible?MD.points.filter(pointVisible):MD.points).concat(nas);
+}
+function workMode(key){
+ document.body.classList.toggle('toolsOpen',key==='Mehr');
+ if(key==='Kontrolle'&&workControl&&S.tool==='hand'){workReview();return}
+ if(key==='Mehr'){workControl=false;requestRender();return}
+ if(key==='Punkte'){workList();return}
+ workCursor=null;workControl=key==='Kontrolle';
+ if(key==='Linie'||key==='Umring'){rissStart(key==='Linie'?'riss-line':'riss-ring');return}
+ setTool('hand');S.sel.clear();requestRender();
+ if(workControl)toast('Wand antippen. Nochmals Kontrolle öffnet alle Wandmaße.','ok');
+}
+function workInit(){
+ const icons={'Karte':'M3 5l6-2 6 3 6-2v15l-6 2-6-3-6 2z M9 3v15 M15 6v15','Punkte':'M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10','Linie':'M6 17L17 6 M2 17h5v5H2z M17 2h5v5h-5z','Umring':'M3 21V9l9-7 9 7v12z M10 21v-8h4v8','Kontrolle':'M2 7h20v10H2z M6 7v5m4-5v3m4-3v5m4-5v3','Mehr':'M4 12h1m6 0h1m6 0h1'};
+ for(const [key,d] of Object.entries(icons)){
+  const b=document.createElement('button');b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg>'+key;
+  b.onclick=()=>workMode(key);$('quick').append(b);
+ }
+ $('cv').addEventListener('pointermove',e=>{
+  if(!rissActive()||!RISS.ids.length||e.pointerType==='touch'||e.buttons)return;
+  const w=evWorld(e);workCursor=layoutSnap(w,19/K())||w;requestRender();
+ });
+ $('cv').addEventListener('pointerleave',()=>{workCursor=null;requestRender()});
+ $('quickDash').onchange=e=>{rissSetWallDash(e.target.value);requestRender()};
+ $('nasStyle').onchange=e=>{MD.nasStyle=e.target.value;requestRender()};
+ $('showQuality').onchange=e=>{MD.quality=e.target.checked;requestRender()};
+}
+function workPaint(){
+ $('welcome').hidden=!!(workBlank||MAP.loaded||MD.points.length||F.order||S.objects.length||S.tool!=='hand'||document.body.classList.contains('toolsOpen'));
+ const key=S.tool==='riss-line'?'Linie':S.tool==='riss-ring'?'Umring':workControl?'Kontrolle':S.tool==='hand'?'Karte':'';
+ for(const b of $('quick').children)b.classList.toggle('active',b.textContent===key);
+ $('nasStyle').value=MD.nasStyle||'farbe';$('showQuality').checked=!!MD.quality;
+ if(pointView.nas&&!F.rissView&&F.layers.nas&&MAP.layers.punkte&&fieldNasCode()){
+  ctx.save();ctx.font='600 12px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
+  const occupied=new Map();
+  for(const p of nasPoints()){
+   const w=fieldPoint(p);if(!w)continue;
+   const {x,y}=w2s(w.x,w.y);if(x<0||y<0||x>CW||y>CH)continue;
+   const color=p.vw==='1400'?'#bc4e14':p.vw?'#14678d':'#677177';
+   ctx.fillStyle='#fff';ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();
+   if(p.kind.includes('Geb'))ctx.rect(x-4,y-4,8,8);
+   else if(p.kind.includes('Aufnahme')){ctx.moveTo(x,y-6);ctx.lineTo(x-5,y+4);ctx.lineTo(x+5,y+4);ctx.closePath()}
+   else ctx.arc(x,y,4,0,Math.PI*2);
+   ctx.fill();ctx.stroke();
+   if(!F.layers.names&&!MD.quality)continue;
+   const label=[F.layers.names?p.name:'',MD.quality?'GST '+(p.gst||'–')+' · VW '+(p.vw||'–'):''].filter(Boolean).join('  ');
+   const row=Math.round(y/16),end=x+ctx.measureText(label).width+14;
+   const spans=occupied.get(row)||[];if(spans.some(([a,b])=>x<b&&end>a))continue;
+   spans.push([x,end]);occupied.set(row,spans);
+   ctx.strokeStyle='#ffffffed';ctx.lineWidth=4;ctx.strokeText(label,x+8,y);ctx.fillStyle=color;ctx.fillText(label,x+8,y);
+  }ctx.restore();
+ }
+ if(rissActive()&&workCursor&&RISS.ids.length){
+  const a=fieldPoint(workPoints().find(p=>p.id===RISS.ids.at(-1)));if(!a)return;
+  const b=workCursor,u=w2s(a.x,a.y),v=w2s(b.x,b.y);
+  ctx.save();ctx.strokeStyle='#df6619';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(u.x,u.y);ctx.lineTo(v.x,v.y);ctx.stroke();
+  ctx.fillStyle='#973a04';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.strokeStyle='white';ctx.lineWidth=4;ctx.setLineDash([]);
+  const args=[rissFormat(Math.hypot(a.x-b.x,a.y-b.y)),(u.x+v.x)/2,(u.y+v.y)/2-12];ctx.strokeText(...args);ctx.fillText(...args);ctx.restore();
+ }
+}
+const panel=$('work');
+function node(tag,text,parent=panel,cls=''){
+ const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
+}
+function action(text,fn,cls='',parent=panel){
+ const b=node('button',text,parent,cls);b.onclick=fn;return b;
+}
+function openWork(title){
+ panel.replaceChildren();const h=node('header','');node('strong',title,h);action('Schließen',()=>panel.close(),'',h);
+ if(!panel.open)panel.showModal();panel.scrollTop=0;
+}
+function pair(k,v){const r=node('div','',panel,'pair');node('span',k,r);return node('b',v||'–',r)}
+function input(k,v){
+ const i=node('input','',node('label',k));i.value=v??'';return i;
+}
+function workList(items=workPoints()){
+ openWork('Punkte · '+items.length);
+ const s=input('Suchen','');s.placeholder='Nummer, Art, Code, GST oder VW';
+ node('small','NAS · Kreis für Grenz- und sonstige Punkte, Quadrat für Gebäudepunkte, Dreieck für Aufnahmepunkte. Orange bedeutet VW 1400, Grau bedeutet VW fehlt.');
+ const list=node('div','');
+ function show(){
+  list.replaceChildren();const q=s.value.trim().toLowerCase();
+  const found=items.filter(p=>[p.name,p.kind,p.code,p.gst,p.vw,p.source,p.sig].join(' ').toLowerCase().includes(q));
+  node('p',found.length+' Treffer',list);
+  let i=0;
+  function more(){
+   for(const p of found.slice(i,i+80)){
+    const b=action([p.name,p.kind||'Messpunkt',p.code].filter(Boolean).join(' · '),()=>workDetail(p),'entry',list);
+    node('small','GST '+(p.gst||'–')+'   ·   VW '+(p.vw||'–')+(p.sig?'   ·   Signatur '+p.sig:'')+(fieldPoint(p)?'':' · Bezug prüfen'),b);
+   }
+   i+=80;if(i<found.length)action('Weitere anzeigen',e=>{e.target.remove();more()},'',list);
+  }more();
+ }s.oninput=show;show();
+}
+function workDetail(p){
+ openWork(p.name);pair('Quelle',p.source);pair('Datenerhebung',p.dh);
+ if(p.observations?.length){pair('Einzelmessungen',String(p.observations.length));for(const a of p.observations)pair(a.set,nf(a.e,3)+' / '+nf(a.n,3));if(p.gps)pair('Zeitabstand',p.interval+' min')}
+ if(p.calculation){pair('Abszisse',nf(p.calculation.x,3));pair('Ordinate',nf(p.calculation.y,3));pair('Seite',p.calculation.dir)}
+ pair('Punktart',p.kind);pair('Signatur',p.sig);pair('Marke',p.mark);
+ pair('Genauigkeitsstufe',p.gst);pair('Vertrauenswürdigkeit',[p.vw,workTrust[p.vw]].filter(Boolean).join(' · '));
+ pair('Koordinatenstatus',p.status);pair('Bezug',p.crs?'EPSG '+p.crs:'offen');
+ pair('E / N',nf(p.e,3)+' / '+nf(p.n,3));if(p.z!=null)pair('Höhe',nf(p.z,3));
+ if(!p.nas){
+  const c=input('Punktcode',p.code);action('Code übernehmen',()=>{p.code=c.value.trim();mdChange();panel.close()},'primary');
+ }
+ const w=fieldPoint(p);
+ if(w)action('Auf Karte',()=>{panel.close();pointView.ids=null;pointView.nas=!!p.nas;if(p.gps)book().gps=true;studioSync();if(p.nas){fieldSetRissView(false);F.layers.nas=true;MAP.layers.punkte=true}else F.layers.points=true;F.layers.names=true;fieldSyncLayers();fieldCenter(w,Math.max(S.view.zoom,2));requestRender()});
+ if(w&&rissActive())action('Als Ecke wählen',()=>{panel.close();workPick(p.id)},'primary');
+ action('Zur Punktliste',()=>{panel.close();document.querySelector('#fxLegend .mineButton')?.click()});
+ action('Aus Projekt entfernen',()=>{
+  const linked=book().pts.some(n=>n.ref===p.id)||S.objects.some(o=>Object.values(o.survey||{}).includes(p.id)||o.rissMeasure?.ids?.includes(p.id))||MD.lines.some(l=>l.ids.includes(p.id))||RISS.ids.includes(p.id);
+  if(linked){node('p','Punkt ist verbunden. Zuerst zugehörige Linien und Maße entfernen oder Entwurf beenden.');return}
+  if(!confirm('Punkt '+p.name+' aus diesem Projekt entfernen? Die Quelldatei bleibt erhalten.'))return;
+  if(p.nas)(MD.omit??=new Set()).add(p.id);else MD.points=MD.points.filter(a=>a!==p);
+  MD.selected=MD.selected.filter(id=>id!==p.id);mdChange();panel.close();
+ },'danger');
+}
+function workNear(w,tol){
+ return workPoints(true).filter(p=>!p.gps||book().gps).map(p=>{const a=fieldPoint(p);return [p,a?Math.hypot(w.x-a.x,w.y-a.y)*K():Infinity]}).filter(r=>r[1]<tol).sort((a,b)=>a[1]-b[1]);
+}
+function workPick(id){
+ workCursor=null;
+ if(id===RISS.ids[0]&&RISS.ids.length>=3&&S.tool!=='riss-chain'){S.tool='riss-ring';rissFinish();return}
+ if(RISS.ids.includes(id))RISS.note='Schon gewählt. Mit Zurück die letzte Ecke lösen.';
+ else {if(RISS.ids.length)workSegments[RISS.ids.length-1]=RISS.wallDash;RISS.ids.push(id);RISS.note=''}
+ rissSync();requestRender();
+}
+function workTap(w,type){
+ if(!workControl){
+  const hits=workNear(w,14);if(hits.length>1)return workList(hits.map(r=>r[0]));
+  if(hits.length)return workDetail(hits[0][0]);
+ }
+ if(F.layers.drawing){
+  let best=null,limit=workControl?30:16;
+  const labels=new Map(S.objects.filter(o=>o.rissMeasure?.wallId).map(o=>[o.rissMeasure.wallId,o]));
+  for(const o of S.objects){
+   if(o.type!=='line')continue;
+   const a=rissWallAxis(o);if(!a)continue;
+   const t=Math.max(0,Math.min(a.length,(w.x-a.start.x)*a.unit.x+(w.y-a.start.y)*a.unit.y));
+   const u=rissMove(a.start,a.unit,t),l=labels.get(o.id),g=l&&originOf(l);
+   const d=Math.min(Math.hypot(u.x-w.x,u.y-w.y),g?Math.hypot(g.x-w.x,g.y-w.y):Infinity)*K();
+   if(d<limit){best=[o,l,a];limit=d}
+  }
+  if(best)return workWall(...best);
+ }
+ if(workControl)return toast('Näher an die Wand oder auf die Maßmitte tippen.','warn');
+ return fieldTapGeometry(w,type);
+}
+function workWall(o,l,a){
+ openWork('Wand kontrollieren');
+ const calc=a.length/FIELD_UNITS;
+ pair('Aus Koordinaten',nf(calc,3)+' m');
+ const i=input('Kontrollmaß vor Ort (m)',l?.control!=null?String(l.control).replace('.',','):'');i.inputMode='decimal';i.placeholder='z. B. 12,03';
+ const delta=pair('Kontrolle − Strecke','–');
+ function update(){
+  const m=mdNum(i.value),d=(m-calc)*100;
+  delta.textContent=m>0?(d>=0?'+':'')+nf(d,1)+' cm':'–';
+ }i.oninput=update;update();
+ node('p','Ein eingetragenes Kontrollmaß erscheint mit K im Riss. Die Koordinaten bleiben unverändert.');
+ const style=node('select','',node('label','Linientyp'));workStyles.forEach((v,j)=>style.add(new Option(v,workDash[j])));style.value=o.dash||'solid';
+ function done(){S.sel.clear();pushHist();requestRender();panel.close()}
+ action('Übernehmen',()=>{
+  const m=mdNum(i.value);if(i.value.trim()&&!(m>0)){delta.textContent='Positive Länge eingeben';return}
+  o.dash=style.value;
+  if(!l&&m>0){
+   const base=rissMove(a.start,a.unit,a.length/2);
+   l=rissText(base,rissMove(base,a.normal,4.5),a.length,rissTextFootAngle(a,1),RISS.color,{kind:'wall',wallId:o.id,ids:Object.values(o.survey||{}),angle:a.angle});
+   S.objects.push(l);o.rissEdge=true;
+  }
+  if(l){l.control=m;rissUpdateLabel(l,a,a.length)}
+  done();
+ },'primary');
+ action('Alle Wandmaße',workReview);action('Linie bearbeiten',()=>{panel.close();workControl=false;setTool('select');S.sel.clear();S.sel.add(o.id);status();requestRender()});
+ if(l)action('Text bearbeiten',()=>{panel.close();workControl=false;setTool('select');S.sel.clear();S.sel.add(l.id);status();requestRender()});
+ action('Linie mit Maß löschen',()=>{if(confirm('Linie und zugehöriges Wandmaß löschen?')){S.objects=S.objects.filter(v=>v!==o&&v.rissMeasure?.wallId!==o.id);done()}},'danger');
+ i.focus();i.select();
+}
+function workReview(){
+ const labels=new Map(S.objects.filter(o=>o.rissMeasure?.wallId).map(o=>[o.rissMeasure.wallId,o]));
+ const walls=S.objects.filter(o=>o.type==='line'&&(o.rissEdge||labels.has(o.id)));
+ openWork('Wandmaße');
+ const names=new Map(workPoints().map(p=>[p.id,p.name]));
+ const missing=walls.filter(w=>!labels.get(w.id)?.control).length;
+ node('p',missing+' von '+walls.length+' ohne Kontrollmaß');
+ walls.forEach((w,i)=>{
+  const a=rissWallAxis(w),l=labels.get(w.id);if(!a)return;
+  const title=[names.get(w.survey?.[1]),names.get(w.survey?.[2])].filter(Boolean).join(' → ')||'Wand '+(i+1);
+  const el=action(title+'   ·   '+rissFormat(a.length),()=>workWall(w,l,a),'entry',panel);
+  const diff=(l?.control-a.length/FIELD_UNITS)*100;
+  node('small',l?.control?'K '+nf(l.control,2)+' m   ·   Δ '+(diff>=0?'+':'')+nf(diff,1)+' cm':'Kontrollmaß offen',el);
+ });
+}
+
+</script><script src="feld.js"></script><script>
+workInit();init();
 fieldGroupTools();
 fieldInit();
 rissInit();
-fieldWorkspaceInit();
+fieldWorkspaceInit();studioInit();
 window.addEventListener('beforeunload',()=>{ /* keine Listener-Leaks: Seite wird entladen */ });
 </script>
 </body>
