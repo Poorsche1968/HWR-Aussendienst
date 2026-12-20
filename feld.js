@@ -301,7 +301,7 @@ function labelControls(panel,obj,title='Schrift',save=commit){
  for(const field of [size,angle]){field.parentNode.style.flex='1';field.parentNode.style.minWidth='0'}
  const apply=()=>{obj.labelScale=+size.value/100;const a=Number(angle.value.replace(',','.'));if(Number.isFinite(a))obj.labelAngle=a%360;requestRender()};
  size.onchange=()=>{apply();save()};angle.oninput=apply;angle.onchange=()=>{apply();save()};
- const row=div(panel,'fl');row.style.gap='4px';
+ const row=div(panel);row.style.cssText='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;width:100%';
  for(const deg of [-90,90,180])act(row,(deg>0?'+':'')+deg+'°',()=>{angle.value=((obj.labelAngle||0)+deg)%360;apply();save()}).style.padding='6px';
 }
 function reflectLabel(obj,v){
