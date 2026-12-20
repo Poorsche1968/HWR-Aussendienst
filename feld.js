@@ -423,6 +423,7 @@ function measurementBrowser(pick=false,tab='mine'){
  const p=menu(pick?'Punkt zuordnen':'Messpunkte');
  const groups=[['mine','Meine',ownMeasurements()],['nas','NAS',nasPoints()],['calc','Berechnet',MD.points.filter(a=>a.calculation)]];
  if(!pick)groups.push(['gps','GNSS',MD.points.filter(a=>a.gps)]);
+ if(!pick)toggle90000(p);
  if(MD.points.some(a=>a.jobRole)&&MAP.loaded)entry(p,'map','NAS-Abgleich',()=>reviewJob(MD.points.filter(a=>a.jobRole),true));
  if(MD.points.some(a=>a.jobRole))entry(p,'layers','Importgruppen und Standpunkte',()=>reviewJob(MD.points.filter(a=>a.jobRole),true));
  const tabs=div(p,'sourceTabs');
@@ -474,16 +475,45 @@ function measurementBrowser(pick=false,tab='mine'){
 function allPoints(){
  let p=menu('Punkte');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);entry(p,'point','Meine Messpunkte',()=>measurementBrowser(),String(ownMeasurements().length));entry(p,'layers','Amtliche NAS-Punkte',()=>measurementBrowser(false,'nas'),String(nasPoints().length));cap(p,'Skizze');for(const q of book().pts)entry(p,'point',q.name,go(()=>pointDetail(q)),q.ref?'Zugeordnet':'Offen')
 }
+function is90000(p){
+ return !p.nas&&!p.gps&&!p.sketchOnly&&!['control','station','reference'].includes(p.jobRole)&&/^90\d{3}$/.test(String(p.name).trim())&&!!fieldPoint(p)
+}
+function set90000(points,on){
+ if(on)F.layers.points=true;
+ for(const p of points){
+  p.jobHidden=!on;
+  if(pointView.ids){if(on)pointView.ids.add(p.id);else pointView.ids.delete(p.id)}
+ }
+}
+function toggle90000(parent){
+ const points=MD.points.filter(is90000);
+ const button=entry(parent,'point','90000er-Punkte',()=>{
+  const on=!F.layers.points||!points.every(pointVisible);
+  set90000(points,on);fieldSyncLayers();changes=true;pushHist();studioSync();refresh()
+ });
+ const status=el(button,'small');
+ function refresh(){
+  const count=F.layers.points?points.filter(pointVisible).length:0;
+  const all=points.length>0&&count===points.length;
+  button.disabled=!points.length;
+  button.classList.toggle('on',all);
+  button.setAttribute('aria-pressed',all?'true':count?'mixed':'false');
+  button.title='Punktnummern 90000 bis 90999 ein- oder ausblenden';
+  status.textContent=!points.length?'Keine geladen':all?'An':count?'Teilweise':'Aus'
+ }
+ refresh()
+}
 function linkList(){
  refitSoon();let p=detail('Punkte zuordnen'),g=book().groups.find(g=>g.id===groupId),ps=g?g.ids.map(pos):book().pts,linked=ps.filter(a=>a.ref).length;
  if(book().groups.length){let chooser=sel(p,'Gebäude',[['','Alle Skizzenecken'],...book().groups.map(g=>[g.id,g.name+' '+g.num])],g?.id||'');chooser.onchange=()=>{groupId=chooser.value;linkList()}}
  el(p,'small','',linked+' von '+ps.length+' zugeordnet');let bar=el(p,'progress');bar.max=ps.length||1;bar.value=linked;
+ toggle90000(p);
  if(!ps.length)note(p,'Setze zuerst Punkte oder zeichne einen Umring.');
  for(let a of ps)entry(p,'point',a.originalName||a.name,()=>choose(a),findP(a.ref)?.name||'Offen');
  act(p,'Messpunkte laden',importMenu);act(p,'Fehlende Ecke berechnen',calculate);act(p,'Bogenschlag',arcDialog);
 }
 function choose(q){
- assign=q.id;target=null;let p=detail('Ecke '+q.name);
+ assign=q.id;target=null;let p=detail('Ecke '+q.name);toggle90000(p);
  note(p,'Messpunkt auf der Karte antippen oder aus der Liste wählen.');act(p,'Messpunkte durchsuchen',()=>measurementBrowser(true),'primary');
  let match=ownMeasurements().filter(a=>!a.gps&&fieldPoint(a)&&a.name===q.name);for(const a of match)entry(p,'point',a.name,()=>propose(a),'Gleicher Name');
  act(p,'Zu den Messpunkten',()=>focusMeasurements(ownMeasurements()));act(p,'Zur Skizze',autoFit);act(p,'Andere Ecke',()=>{assign=null;linkList()});
