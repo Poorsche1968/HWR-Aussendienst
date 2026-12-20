@@ -193,3 +193,5 @@ dialog.jobReview[open]{display:flex;flex-direction:column}
  #fieldPrintForm header,#fieldPrintForm footer{padding:4px 10px}
  #fieldPrintForm #fpHint{font-size:12px;padding:2px}
 }
+
+#sheetOptions label{display:block;margin:10px 0;font-size:13px}#sheetOptions input:not([type=checkbox]){width:100%;margin-top:5px;background:var(--quiet);color:inherit;border:0;border-radius:9px;padding:10px;font:inherit}#sheetOptions input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:var(--active)}

@@ -372,7 +372,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-<link rel="stylesheet" href="feld.css?v=10"></head>
+<link rel="stylesheet" href="feld.css?v=15"></head>
 <body>
 <div id="app">
   <header>
@@ -744,6 +744,13 @@ body:not(.field-legacy) #fieldEditActions{bottom:80px}
     <label for="fpStyle">Schrift und Linien <output id="fpPercent"></output></label>
     <input id="fpStyle" type="range" min="50" max="200" step="5" value="100">
     <div id="fpSize"></div>
+    <details id="sheetOptions"><summary>Schriftfeld und Maßstabsleiste</summary>
+     <label><input id="fpLegend" type="checkbox" checked> Schriftfeld drucken</label>
+     <div id="sheetFields">
+     <label>Auftragsnummer<input id="fpOrderNo" maxlength="60"></label>
+     <label>Bezeichnung<input id="fpTitle" maxlength="90" value="Gebäudevermessung"></label>
+     <label><input id="fpNorth" type="checkbox" checked> Nordpfeil (Gitternord)</label><small>Bei freien Skizzen die Nordrichtung prüfen.</small>
+     <label><input id="fpBar" type="checkbox" checked> Maßstabsleiste</label></div></details>
     <details><summary>Ebenen und Beschriftung</summary><div id="fieldPrintChoices"></div></details>
     <p id="fpHelp">Ziehe den Riss zum Verschieben. Der blaue Rahmen zeigt den Druckbereich.</p>
    </div>
@@ -5361,7 +5368,7 @@ function fieldPrintGeometry(p){
   const [a,b]=PAGES[p.format];
   const [w,h]=p.orient==='landscape'?[b,a]:[a,b];
   const margin=10,k=1000/(FIELD_UNITS*p.scale);
-  const dw=w-2*margin,dh=h-2*margin;
+  const dw=w-2*margin,dh=h-2*margin-(p.legend?24:0);
   const box={x:p.center.x-dw/(2*k),y:p.center.y-dh/(2*k),w:dw/k,h:dh/k};
   return {w,h,margin,k,dw,dh,box,at:({x,y})=>({x:margin+(x-box.x)*k,y:margin+(y-box.y)*k})};
 }
@@ -5373,9 +5380,9 @@ function fieldPrintChoices(){
   }).join('');
 }
 let fpStart=null,fpWhole=false,fpAuto=true,fpBusy=false;
-function fitDenominator(view,format,orient){
+function fitDenominator(view,format,orient,legend=false){
  const [a,b]=PAGES[format],land=orient==='landscape';
- const dw=(land?b:a)-20,dh=(land?a:b)-20;
+ const dw=(land?b:a)-20,dh=(land?a:b)-20-(legend?24:0);
  return Math.max(1,Math.ceil(Math.max(view.w/dw,view.h/dh)*1000/FIELD_UNITS-1e-9))
 }
 function fpMode(whole){
@@ -5387,7 +5394,7 @@ function fpMode(whole){
 }
 function fpReset(){
  fpAuto=true;F.print.center={...fpStart.center};
- $('fpScale').value=fitDenominator(fpStart,$('fpFormat').value,$('fpOrient').value);
+ $('fpScale').value=fitDenominator(fpStart,$('fpFormat').value,$('fpOrient').value,$('fpLegend').checked);
  fpMode(false)
 }
 function fieldPrintOpen(){
@@ -5396,6 +5403,12 @@ function fieldPrintOpen(){
  const px=K();
  fpStart={w:CW/px,h:CH/px,center:s2w(CW/2,CH/2),px};
  const p=F.print;p.nasPoints=pointView.nas;
+ const name=MD.sketch?.name||F.order?.name||'';
+ const opts=MD.sketch?.sheet||{};
+ $('fpOrderNo').value=(opts.project===name?opts.orderNo:null)??(name==='Neuer Auftrag'?'':name.split(' · ')[0]);
+ $('fpTitle').value=opts.title??'Gebäudevermessung';
+ for(const [id,key] of [['fpLegend','legend'],['fpNorth','north'],['fpBar','bar']])$(id).checked=opts[key]!==false;
+ $('sheetFields').hidden=!$('fpLegend').checked;
  $('fpFormat').value=p.format;
  $('fpOrient').value=CW>=CH?'landscape':'portrait';
  for(const key of ['online','nas','points','names','codes','drawing']){
@@ -5413,7 +5426,11 @@ function fpInstall(){
  };
  $('fieldPrintForm').addEventListener('input',e=>{
   if(e.target.id==='fpScale')fpAuto=false;
-  if(fpAuto&&['fpFormat','fpOrient'].includes(e.target.id))$('fpScale').value=fitDenominator(fpStart,$('fpFormat').value,$('fpOrient').value);
+  if(e.target.closest('#sheetOptions')){
+   $('sheetFields').hidden=!$('fpLegend').checked;
+   const sketch=book();sketch.sheet={project:sketch.name,orderNo:$('fpOrderNo').value,title:$('fpTitle').value,legend:$('fpLegend').checked,north:$('fpNorth').checked,bar:$('fpBar').checked};
+  }
+  if(fpAuto&&['fpFormat','fpOrient','fpLegend'].includes(e.target.id))$('fpScale').value=fitDenominator(fpStart,$('fpFormat').value,$('fpOrient').value,$('fpLegend').checked);
   fieldPrintRefresh()
  });
  new ResizeObserver(()=>{if($('fieldPrintForm').open&&fpStart)fieldPrintRefresh()}).observe($('fpStage'));
@@ -5422,12 +5439,12 @@ function fpInstall(){
 function fieldPrintRead(){
  const scale=Number($('fpScale').value);
  if(!Number.isInteger(scale)||scale<1||scale>1000000)return false;
- Object.assign(F.print,{format:$('fpFormat').value,orient:$('fpOrient').value,scale,style:Number($('fpStyle').value)/100});
+ Object.assign(F.print,{orderNo:$('fpOrderNo').value,title:$('fpTitle').value,legend:$('fpLegend').checked,north:$('fpNorth').checked,bar:$('fpBar').checked,format:$('fpFormat').value,orient:$('fpOrient').value,scale,style:Number($('fpStyle').value)/100});
  for(const key of ['online','nas','points','names','codes','drawing'])F.print[key]=$('fp_'+key).checked;
  return true
 }
 function fpTransform(g,width,height,ref,whole){
- const fit=fitDenominator(ref,g.w>300||g.h>300?'A3':'A4',g.w>g.h?'landscape':'portrait');
+ const fit=fitDenominator(ref,g.w>300||g.h>300?'A3':'A4',g.w>g.h?'landscape':'portrait',g.dh<g.h-21);
  const z=Math.min((width-28)/g.w,(height-28)/g.h)*(whole?1:1000/(fit*FIELD_UNITS*g.k));
  return {z,x:(width-g.w*z)/2,y:(height-g.h*z)/2}
 }
@@ -5489,6 +5506,40 @@ function fpObject(o,p,g){
  return item
 }
 
+function sheetLegend(c,g,p){
+ const y=g.h-30,l=g.margin,r=g.w-l,ink='#173746',accent='#176298';
+ c.save();c.fillStyle='white';c.fillRect(l,y,g.dw,20);
+ c.lineWidth=.25;c.strokeStyle=ink;c.strokeRect(l,y,g.dw,20);
+ function line(x,a,X,b){c.beginPath();c.moveTo(x,a);c.lineTo(X,b);c.stroke()}
+ function label(x,a,t,size,width,bold=false){
+  c.font=(bold?'600 ':'')+size+'px Arial, sans-serif';c.fillStyle=bold?ink:accent;
+  c.textAlign='left';c.textBaseline='middle';c.fillText(String(t),x,a,width)
+ }
+ let right=r;
+ if(p.north){
+  right-=20;line(right,y,right,y+20);const x=right+10;
+  label(x-1.4,y+3.4,'N',3.6,5,true);
+  c.beginPath();c.moveTo(x,y+6);c.lineTo(x-3.6,y+17);c.lineTo(x,y+15);c.lineTo(x+3.6,y+17);c.closePath();c.stroke();
+  c.beginPath();c.moveTo(x,y+6);c.lineTo(x-3.6,y+17);c.lineTo(x,y+15);c.fillStyle=ink;c.fill()
+ }
+ if(p.bar){
+  right-=61;line(right,y,right,y+20);
+  const x=right+4,max=.048*p.scale,pow=10**Math.floor(Math.log10(max));
+  const m=[5,2,1].find(i=>i*pow<=max)*pow,mm=1000*m/p.scale;
+  label(x,y+4.5,'1 : '+p.scale,3.8,51,true);
+  for(let i=0;i<4;i++){c.fillStyle=i%2?'white':ink;c.fillRect(x+mm*i/4,y+9,mm/4,2);c.strokeRect(x+mm*i/4,y+9,mm/4,2)}
+  label(x,y+15,'0',3,5,true);
+  label(x+mm-3,y+15,Number(m.toPrecision(4)).toLocaleString('de-DE',{maximumFractionDigits:4})+' m',3,12,true)
+ }
+ const w=(right-l)*.55;
+ label(l+4,y+5,'HWR   /   FELDRISS',2.8,w-8);
+ label(l+4,y+13,p.title||'Feldriss',4.4,w-8,true);
+ line(l+w,y,l+w,y+20);
+ label(l+w+4,y+5,'AUFTRAG',2.8,right-l-w-8);
+ label(l+w+4,y+13,p.orderNo||'–',4.1,right-l-w-8,true);
+ c.restore()
+}
+
 function fieldPrintCanvas(c,g,p,image,drawObjects=true,context=null){
   c.fillStyle='#fff';c.fillRect(0,0,g.w,g.h);
   c.save();
@@ -5515,6 +5566,7 @@ function fieldPrintCanvas(c,g,p,image,drawObjects=true,context=null){
     c.save();c.fillStyle='rgba(218,225,233,.78)';c.beginPath();c.rect(...context);c.rect(0,0,g.w,g.h);c.fill('evenodd');
     c.fillStyle='#fff';c.beginPath();c.rect(0,0,g.w,g.h);c.rect(g.margin,g.margin,g.dw,g.dh);c.fill('evenodd');c.restore()
   }
+  if(p.legend)sheetLegend(c,g,p);
   if(drawObjects){
     c.fillStyle='#173f43';c.font='2.8px system-ui';
     c.fillText('HWR Außendienst · 1:'+p.scale+' · EPSG:25832',g.margin,g.h-4);
@@ -5584,7 +5636,7 @@ async function fieldPrintExport(kind){
     const name='HWR-Aussendienst_1-'+p.scale+'_'+stamp();
     if(kind==='pdf'){
       let background=null;
-      if(image||p.nas&&fieldNasCode()||p.drawing&&(MD.sketch?.pts?.length||MD.sketch?.texts?.length)){
+      if(p.legend||image||p.nas&&fieldNasCode()||p.drawing&&(MD.sketch?.pts?.length||MD.sketch?.texts?.length||MD.sketch?.arrows?.length)){
         fieldPrintCanvas(c,g,p,image,false);
         background=canvas.toDataURL('image/png');
       }
@@ -6332,7 +6384,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=14"></script><script>
+</script><script src="feld.js?v=15"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();

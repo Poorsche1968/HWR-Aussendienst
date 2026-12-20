@@ -29,14 +29,14 @@ function layout(){
  const st=document.body.style;st.setProperty('--left',left?'246px':'0px');st.setProperty('--right',right?(innerWidth<925?'268px':'308px'):'0px');st.setProperty('--split',docsOn&&!mob()?split+'%':'0px');
  requestAnimationFrame(()=>resize());
 }
-function detail(t){
+function detail(t){buildPreview=null;
  preview=null;
  $f('Detail').oninput=null;
  $('toasts').replaceChildren();
  if(!mob()&&innerWidth<1150)$f('Docs').hidden=true;
  rightOpen=true;$f('Detail').style.maxHeight='';layout();let p=title($f('Detail'),t,()=>{studioDismiss();toolbar()});p.scrollTop=0;return p
 }
-studioDismiss=()=>{if(active==='Maßkette')active='Auswahl';dimStart=null;dimDraft=null;if($f('Detail')&&rightOpen&&mob()&&book().pts.length&&book().pts.length<=30)refitSoon();preview=null;target=null;assign=null;rightOpen=false;pointer=null;chain=[];dashes=[];if($f('Detail')){layout();toolbar();requestRender()}};
+studioDismiss=()=>{buildPreview=null;arrowStart=null;if(active==='Maßkette')active='Auswahl';dimStart=null;dimDraft=null;if($f('Detail')&&rightOpen&&mob()&&book().pts.length&&book().pts.length<=30)refitSoon();preview=null;target=null;assign=null;rightOpen=false;pointer=null;chain=[];dashes=[];if($f('Detail')){layout();toolbar();requestRender()}};
 studioReset=()=>{pointView.ids=null;pointView.nas=true;studioDismiss();active='Auswahl';files=[];docs=[];$f('Docs').hidden=true;studioStarted=true;groupId=null;changes=false;layout()};
 function commit(){studioStarted=true;changes=true;pushHist();studioSync();requestRender()}
 function done(){studioDismiss();commit()}
@@ -104,7 +104,11 @@ function toolbar(){
  let dock=$f('Dock');dock.replaceChildren();
  ['Auswahl','Punkt','Linie','Gebäude','Maß','Zuordnen','Text','Stift'].forEach((t,i)=>btn(dock,['select','point','line','home','ruler','link','letter','pen'][i],t,()=>tool(t),active===t?'on':''));
  let h=$f('Hint');h.replaceChildren();h.hidden=rightOpen||active==='Auswahl';
- if(dimDraft)stationTools(h);
+ if(active==='Text'){
+  el(h,'span','','Text setzen');btn(h,'right','Fortführungspfeil',()=>tool('Fortführungspfeil'),'primary')
+ }else if(active==='Fortführungspfeil'||active==='Pfeilspitze'){
+  el(h,'span','',arrowStart?'Spitze am Anbau setzen':'Text oder Pfeilanfang antippen');ic(h,'close','Abbrechen',()=>tool('Auswahl'))
+ }else if(dimDraft)stationTools(h);
  else if(active==='Maßkette'){
   el(h,'span','',dimStart?'Ab '+pos(dimStart).name+' · Endpunkt wählen':'Startpunkt wählen');
   btn(h,'close','',()=>tool('Auswahl'))
@@ -126,7 +130,7 @@ function toolbar(){
 function tool(t){
  if(chain.length&&!confirm('Offenen Entwurf verwerfen?'))return;
  studioDismiss();active=t;workControl=false;setTool(t==='Stift'?'pen':'hand');S.sel.clear();
- if(t==='Text'){studioStarted=true;F.layers.drawing=true;fieldSyncLayers()}
+ if(t==='Text'||t==='Fortführungspfeil'){studioStarted=true;F.layers.drawing=true;fieldSyncLayers()}
  if(t==='Zuordnen'){stage='Messung';if(ownMeasurements().length)pointView.nas=false;F.layers.points=true;fieldSyncLayers();linkList()}
  else if(!['Auswahl','Stift'].includes(t))stage=F.rissView?'Riss':'Bestand';
  if(t==='Gebäude'||t==='Linie'||t==='Punkt'){studioStarted=true;F.layers.drawing=true;if(S.view.zoom<.55)fieldCenter(s2w(CW/2,CH/2),1.85)}
@@ -143,7 +147,7 @@ function project(){const p=menu('Auftrag');let i=inp(p,'Auftragsnummer oder Name
 }
 function options(){let p=menu('Werkzeuge');if(innerWidth<=850)for(let a of ['Bestand','Riss','Messung','Prüfung'])entry(p,'map',a,()=>phase(a),'',stage===a);
  entry(p,'layers','Ebenen und Hintergrund',click('fieldLayers'));entry(p,'home','Zur Skizze',go(autoFit));if(MD.points.length)entry(p,'point','Zu Messpunkten',()=>focusMeasurements(ownMeasurements()));if(MAP.loaded)entry(p,'map','Zu NAS',go(fieldGoNas));if(F.order)entry(p,'map','Zum Auftrag',go(orderGo));entry(p,'map',F.rissView?'Karte einblenden':'Nur Riss anzeigen',go(()=>fieldSetRissView(!F.rissView)));
- entry(p,'point','Alle Punkte',go(()=>allPoints()));entry(p,'right','Berechnen',calculate);entry(p,'sat','GNSS und Mittelbildung',gpsMenu);entry(p,'ruler','Wandmaße prüfen',go(review));entry(p,'home','Gebäude',go(buildingList));
+ entry(p,'home','Gebäudekonstruktion',go(()=>{tool('Auswahl');construction()}));entry(p,'right','Fortführungspfeil',go(()=>tool('Fortführungspfeil')));entry(p,'point','Alle Punkte',go(()=>allPoints()));entry(p,'right','Berechnen',calculate);entry(p,'sat','GNSS und Mittelbildung',gpsMenu);entry(p,'ruler','Wandmaße prüfen',go(review));entry(p,'home','Gebäude',go(buildingList));
  entry(p,'focus','Standort',click('fieldLocate'));entry(p,'share','Sichern und ausgeben',output);entry(p,'undo','Wiederholen',go(()=>{redo();studioSync()}));
  entry(p,'pen','Zeichenoptionen',click('btnPanel'));entry(p,'pen','Mit Finger zeichnen',()=>{fieldSetFingerDrawing(!$('fieldFingerDrawing').checked,true);options()},$('fieldFingerDrawing').checked?'An':'Aus');
  entry(p,'map',fieldUi.dark?'Heller Modus':'Dunkler Modus',go(()=>fieldSetTheme(!fieldUi.dark)));
@@ -330,6 +334,7 @@ function caption(c,owner,origin,fallback,lines,size,color,bg,print,base=0,chainI
   if(!print&&key==='wall')labelHits.push({g:center,e:owner});
   for(const row of rows){
    const at=add(center,n,row.dy);
+   if(owner.arrows)continuation(c,owner,row.key,at,size,print,print?'#cf2128':fieldTheme('#d62c30','#ff6969'),{v,n,half:row.half,h:row.font*.55});
    textAt(c,at,row.value,row.font,color,bg,rot);
    if(chainInfo?.last)for(const y of [.57,.76]){
     const mid=add(at,n,step*y);
@@ -472,7 +477,7 @@ studioMeasurements=(c,k)=>{
 studioRender=(c,k,print=false,settings=F.print)=>{
  let d=book(),u=print?(settings.style||1)/k:1/k,sz=print?2.7*u:14*u,bg=print?'white':fieldTheme('#fff','#191c21'),black=print?'#111':fieldTheme('#181a1f','#f4f4f6'),red=print?'#cf2128':fieldTheme('#d62c30','#ff6969'),blue=fieldTheme('#0668ed','#68acff'),col=x=>x.old?black:red;
  const index=new Map(d.pts.map(q=>[q.id,q]));const get=id=>!print&&preview?.moves?.get(id)||index.get(id);
- pendingLabels=[];if(!print){labelHits=[];captions=[]}
+ pendingLabels=[];if(!print){arrowHits=[];labelHits=[];captions=[]}
  c.save();
  const signs=new Map();
  for(const g of d.groups){
@@ -505,7 +510,10 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   if(!print&&assign===p.id)mark(c,a,13*u,'transparent',blue,2*u);
   if((print?settings.names:F.layers.names)&& (print||k>2.2))caption(c,p,a,{x:-sz*(.95+String(p.name).length*.22),y:-sz*.84},[['name',[p.name,(print?settings.codes:F.layers.codes)?p.code:''].filter(Boolean).join(' · '),.85]],sz,col(p),bg,print)
  }
+ continuation(c,d,undefined,null,sz,print,red);
  paintLabels(d,get,sz);
+ if(!print&&arrowStart)mark(c,arrowStart.at,6*u,red,bg,2*u);
+ if(!print&&buildPreview)for(let i=1;i<buildPreview.length;i++)stroke(c,buildPreview[i-1],buildPreview[i],blue,3*u,[7*u,4*u]);
  if(!print&&dimDraft)stationMarkers(c,get,u);
  if(!print){
   if(assign&&target)stroke(c,pos(assign),fieldPoint(target),blue,2*u,[4*u,4*u]);
@@ -545,6 +553,169 @@ function finish(close){
  for(let i=0;i<ps.length-(close?0:1);i++)es.push(newEdge(ps[i],ps[(i+1)%ps.length],dashes[i]||dash));
  const g=close&&group(ps,es,old?'Bestand':'Neubau');active='Auswahl';done();if(g)building(g)
 }
+let arrowStart=null,arrowHits=[];
+function arrowTap(w){
+ if(!arrowStart){
+  const hit=captions.filter(h=>['text','use'].includes(h.key)||h.owner.ids).filter(h=>{
+   const d=dif(w,h.at);return Math.abs(dot(d,h.v))<=h.half+10/K()&&Math.abs(dot(d,h.n))<=h.h+10/K()
+  }).sort((a,b)=>near(a.at,w)-near(b.at,w))[0];
+  arrowStart=hit?{owner:hit.owner,key:hit.key,at:xy(hit.at)}:{at:xy(w)};
+  toolbar();requestRender();return
+ }
+ const a=arrowStart;
+ if(near(a.at,w)*K()<10)return msg('Pfeilspitze etwas weiter vom Text setzen.');
+ const item={id:nid(),tip:xy(w),key:a.key,width:1};
+ if(a.owner)(a.owner.arrows??=[]).push(item);
+ else (book().arrows??=[]).push({...item,from:a.at});
+ active='Auswahl';done()
+}
+function continuation(c,owner,key,from,sz,print,red,frame){
+ for(const item of owner.arrows||[]){
+  if(item.key!==key)continue;
+  const a=from||item.from,b=item.tip;
+  if(!a||!b||near(a,b)<.00001)continue;
+  const dir=unit(a,b),n=normal(dir);
+  const gap=frame?Math.min(frame.half/(Math.abs(dot(dir,frame.v))||1e-10),frame.h/(Math.abs(dot(dir,frame.n))||1e-10))+sz*.28:0;
+  const start=add(a,dir,Math.min(gap,near(a,b)*.72));
+  const half=Math.min(sz*.55*(item.width||1),near(start,b)*.24);
+  const p=add(start,n,half),q=add(start,n,-half);
+  c.save();c.fillStyle=red;c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineTo(b.x,b.y);c.closePath();c.fill();c.restore();
+  if(!print)arrowHits.push({item,owner,start,b,dir,half})
+ }
+}
+function arrowPick(w){
+ for(const h of arrowHits){
+  const t=dot(dif(w,h.start),h.dir),len=near(h.start,h.b);
+  if(t<0||t>len+4/K()||near(w,add(h.start,h.dir,t))>h.half*(1-t/len)+6/K())continue;
+  const p=detail('Fortführungspfeil'),i=inp(p,'Breite',h.item.width||1);
+  i.type='range';i.min=.4;i.max=2.2;i.step=.1;i.oninput=()=>{h.item.width=+i.value;requestRender()};i.onchange=commit;
+  act(p,'Spitze neu setzen',()=>{tool('Pfeilspitze');arrowStart={item:h.item,at:h.start};toolbar();requestRender()});
+  act(p,'Pfeil entfernen',()=>{h.owner.arrows=h.owner.arrows.filter(a=>a!==h.item);done()},'danger');
+  return true
+ }
+}
+function pointSolution(mode,ps,x,y){
+ const [a,b,c,d]=ps;
+ if(!a||!b||near(a,b)<.002)throw Error('Zwei verschiedene Basispunkte wählen.');
+ const u=unit(a,b),n=normal(u);
+ let t=0,h=0;
+ if(mode==='Orthogonalpunkt'){
+  if(x==null||y==null)throw Error('Abszisse und Ordinate in Metern eingeben.');
+  t=2*x;h=2*y
+ }else if(mode==='Lotfußpunkt'){
+  t=dot(dif(c,a),u)
+ }else{
+  if(near(c,d)<.002)throw Error('Zwei verschiedene Punkte für CD wählen.');
+  const m=normal(unit(c,d)),den=dot(u,m);
+  if(Math.abs(den)<1e-8)throw Error('Die Geraden sind parallel oder identisch.');
+  t=dot(dif(c,a),m)/den
+ }
+ const pt=add(add(a,u,t),n,h);
+ return {pt,t:t/2,h:h/2,lot:c?near(pt,c)/2:null,out:t<-.00001||t>near(a,b)+.00001||!!d&&dot(dif(pt,c),dif(pt,d))>.00001}
+}
+function computePoint(mode){
+ const p=menu(mode),base=book().pts.map(q=>({q,label:q.name+' · Riss',w:q}));
+ const rows=base.concat(getP().filter(q=>!q.gps&&pointVisible(q)).map(q=>({q,label:q.name+' · Messung',w:fieldPoint(q)})));
+ const count=mode==='Orthogonalpunkt'?2:mode==='Lotfußpunkt'?3:4;
+ if(rows.length<count){note(p,'Für diese Berechnung werden '+count+' Punkte benötigt.');return}
+ const options=rows.map(({label},i)=>[i,label]);
+ const fields=['A · Anfang','B · Ende',count===3?'C · Lot von':'C · zweite Gerade','D · zweite Gerade'].slice(0,count).map((t,i)=>sel(p,t,options,i));
+ const x=count===2&&inp(p,'Abszisse ab A (m)','',true),y=count===2&&inp(p,'Ordinate (m)','',true),side=count===2&&sel(p,'In Richtung A → B',['Rechts','Links']);
+ let num=1;while(rows.some(r=>r.q.name==='K'+num))num++;
+ const name=inp(p,'Punktnummer','K'+num),info=note(p,'');
+ const save=act(p,'Punkt anlegen',()=>{
+  const r=read();if(!r)return;
+  const record={method:mode,ids:r.rows.map(o=>o.q.id),abscissa:r.t,ordinate:r.h};
+  shut();tool('Auswahl');
+  if(r.sketch){
+   const q=newPt(r.pt,null,false);q.name=name.value.trim();q.calculation=record;F.layers.drawing=true;fieldSyncLayers();commit();pointDetail(q)
+  }else{
+   const q={id:nid(),name:name.value.trim(),...fieldGrid(r.pt),crs:25832,source:mode,kind:'Berechnet',calculation:record};
+   pointView.ids=null;MD.points.push(q);F.layers.points=true;fieldSyncLayers();mdList();commit();workDetail(q)
+  }
+ },'primary');
+ function read(){
+  save.disabled=true;
+  try{
+   const chosen=fields.map(f=>rows[f.value]),sketch=chosen.some(o=>base.includes(o));
+   const dy=y?mdNum(y.value):0;
+   if(dy<0)throw Error('Ordinate positiv eingeben und Seite wählen.');
+   const result=pointSolution(mode,chosen.map(o=>o.w),x?mdNum(x.value):0,dy==null?null:side&&side.value==='Links'?-dy:dy);
+   const grid=fieldGrid(result.pt);
+   if(!Number.isFinite(grid.e+grid.n)||(!sketch&&!fieldPoint({...grid,crs:25832})))throw Error('Außerhalb des Lagebereichs.');
+   if(!name.value.trim()||rows.some(o=>String(o.q.name)===name.value.trim()))throw Error('Eine freie Punktnummer eingeben.');
+   info.textContent=(sketch?'Skizzenpunkt':'Messpunkt · E '+nf(grid.e,3)+' · N '+nf(grid.n,3))+' · ab A '+nf(result.t,3)+' m'+(count===3?' · Lot '+nf(result.lot,3)+' m':'')+(result.out?' · Auf der Verlängerung':'');
+   save.disabled=false;return {...result,rows:chosen,sketch}
+  }catch(err){info.textContent=err.message}
+ }
+ for(const i of [...fields,x,y,side,name].filter(Boolean))i.oninput=read;
+ read()
+}
+function buildShape(mode,a,b,side,offset,width,depth){
+ if(!a||!b||near(a,b)<.002)throw Error('Eine längere Basis wählen.');
+ const u=unit(a,b),n=normal(u),l=near(a,b)/2;
+ const at=(s,t)=>add(add(a,u,s*2),n,side*t*2);
+ if(!(offset>0&&offset<=10000))throw Error('Länge größer als null eingeben.');
+ if(mode==='Parallele')return [at(0,offset),at(l,offset)];
+ if(mode==='Flucht')return [b,at(l+offset,0)];
+ if(mode==='Rechter Winkel')return [b,at(l,offset)];
+ if(!(width>0&&depth>0&&depth<=10000&&offset+width<l-.0001))throw Error('Breite und Tiefe prüfen. Vor und nach dem Rücksprung muss ein Wandstück bleiben.');
+ return [at(offset,0),at(offset,depth),at(offset+width,depth),at(offset+width,0)]
+}
+let buildPreview=null;
+function construction(edge){
+ const walls=book().edges.filter(e=>pos(e.a)&&pos(e.b));
+ if(!walls.length)return msg('Zuerst eine Linie oder Gebäudewand zeichnen.');
+ F.layers.drawing=true;fieldSyncLayers();const p=detail('Konstruieren'),wallPick=sel(p,'Bezugswand',walls.map((e,i)=>[i,pos(e.a).name+' → '+pos(e.b).name+' · '+m(len(e))]),Math.max(0,walls.indexOf(edge)));
+ const mode=sel(p,'Konstruktion',['Parallele','Rechter Winkel','Flucht','Rücksprung']);
+ const dir=sel(p,'Richtung',['A → B','B → A']),side=sel(p,'Seite in Pfeilrichtung',['Rechts','Links']);
+ const dist=inp(p,'Abstand (m)','1,00',true),width=inp(p,'Breite (m)','1,00',true),depth=inp(p,'Tiefe (m)','0,50',true);
+ const info=note(p,'');
+ const save=act(p,'Übernehmen',()=>{
+  const r=read();if(!r)return;
+  const {e,a,b,points,g,idx}=r;
+  if(g){
+   const ps=points.map(q=>newPt(q,null,e.old));
+   const sequence=[a,...ps,b],parts=sequence.slice(1).map((q,i)=>newEdge(sequence[i],q,e.dash,e.old));
+   book().edges=book().edges.filter(x=>x!==e);
+   g.ids.splice(idx+1,0,...ps.map(q=>q.id));g.walls.splice(idx,1,...parts.map(x=>x.id))
+  }else{
+   const ps=points.map(w=>w===b?b:newPt(w,null,old));
+   newEdge(ps[0],ps[1],dash,old)
+  }
+  active='Auswahl';done()
+ },'primary');
+ act(p,'Abbrechen',()=>studioDismiss());
+ function read(){
+  buildPreview=null;save.disabled=true;requestRender();
+  const e=walls[+wallPick.value],recess=mode.value==='Rücksprung',reverse=dir.value==='B → A';
+  const a=pos(reverse?e.b:e.a),b=pos(reverse?e.a:e.b);
+  dir.options[0].textContent=pos(e.a).name+' → '+pos(e.b).name;
+  dir.options[1].textContent=pos(e.b).name+' → '+pos(e.a).name;
+  width.parentNode.hidden=depth.parentNode.hidden=!recess;side.parentNode.hidden=mode.value==='Flucht';
+  dist.parentNode.firstChild.nodeValue=recess?'Beginn ab '+a.name+' (m)':mode.value==='Parallele'?'Abstand (m)':'Länge ab '+b.name+' (m)';
+  try{
+   const points=buildShape(mode.value,a,b,side.value==='Rechts'?1:-1,mdNum(dist.value),mdNum(width.value),mdNum(depth.value));
+   let g,idx;
+   if(recess){
+    const groups=book().groups.filter(x=>x.walls.includes(e.id));
+    if(groups.length!==1)throw Error('Eine eindeutige Gebäudewand wählen.');
+    if(e.control!=null)throw Error('Diese Wand hat ein Kontrollmaß. Vor dem Teilen bitte prüfen.');
+    g=groups[0];idx=g.walls.indexOf(e.id);
+    if(g.ids[idx]!==e.a||g.ids[(idx+1)%g.ids.length]!==e.b)throw Error('Reihenfolge der Gebäudeecken prüfen.');
+    if(reverse)points.reverse();
+    const ring=g.ids.map(pos);ring.splice(idx+1,0,...points);
+    if(rissRingArea(ring)===null)throw Error('Der neue Umring überschneidet sich.');
+   }
+   buildPreview=recess?[pos(e.a),...points,pos(e.b)]:points;
+   info.textContent=recess?'Die blaue Linie ersetzt die Wand. Beide Endpunkte bleiben erhalten.':'Die blaue Vorschau wird als eigene Linie angelegt.';
+   save.disabled=false;return {e,a:pos(e.a),b:recess?pos(e.b):b,points,g,idx}
+  }catch(err){info.textContent=err.message}
+ }
+ for(const i of [wallPick,mode,dir,side,dist,width,depth])i.oninput=read;
+ read()
+}
+
 function editText(item,fresh=false){
  const panel=detail('Freier Text'),input=inp(panel,'Text oder Gebäudenutzung',item.text);
  input.placeholder='z. B. Garage';
@@ -557,10 +728,14 @@ function editText(item,fresh=false){
  },'primary');
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save.click()}};
  labelControls(panel,item,undefined,fresh?()=>{}:commit);
+ if(!fresh)act(panel,'Fortführungspfeil',()=>{tool('Fortführungspfeil');arrowStart={owner:item,key:'text',at:add(item,item.labelOffset||{x:0,y:0})};toolbar();requestRender()});
  if(!fresh)act(panel,'Text löschen',()=>{book().texts=book().texts.filter(t=>t!==item);done()},'danger');
  input.focus();input.select()
 }
 studioTap=(w,type)=>{
+ if(active==='Fortführungspfeil')return arrowTap(w);
+ if(active==='Pfeilspitze'&&arrowStart){arrowStart.item.tip=xy(w);active='Auswahl';done();return}
+ if(active==='Auswahl'&&F.layers.drawing&&arrowPick(w))return;
  if(active==='Text'){active='Auswahl';toolbar();return editText({id:nid(),...xy(w),text:'',old},true)}
  if(active==='Maßkette')return dimensionTap(w);
  if(F.layers.drawing&&['Maß','Auswahl'].includes(active)&&!nearest(w,book().pts,12)){
@@ -621,6 +796,7 @@ function wall(e){
   tip.textContent=error||(moves.size?[...moves.keys()].map(id=>pos(id).name).join(', ')+' verschieben sich um '+m(Math.abs(n-L))+'.':'Kontrolle − Strecke: '+nf((n-L)*100,1)+' cm · Lage bleibt erhalten.');
   preview=error?null:{moves,edge:e.id,value:n};if(!error&&n<1000&&book().pts.length<=30)refitSoon();requestRender()
  }
+ act(p,'Konstruieren an dieser Wand',()=>construction(e));
  const foot=act(p,'',()=>{e.foot=!e.foot;syncFoot();commit()});
  function syncFoot(){foot.textContent=e.foot?'✓ Textfuß zur Linie':'Textfuß zur Linie';foot.classList.toggle('on',!!e.foot);foot.setAttribute('aria-pressed',String(!!e.foot))}
  syncFoot();
@@ -934,7 +1110,7 @@ function arcDialog(){
  a.onchange=b.onchange=reset;rows.oninput=reset;name.oninput=ready;addRound(false)
 }
 
-function calculate(){const p=menu('Berechnen');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);entry(p,'right','Abszisse und Ordinate',()=>ortho(false));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
+function calculate(){const p=menu('Berechnen');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);for(const t of ['Orthogonalpunkt','Geradenschnitt','Lotfußpunkt'])entry(p,'right',t,()=>computePoint(t));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
 function ortho(rect){
  let p=menu(rect?'Vierte Ecke':'Orthogonalpunkt'),ps=getP().filter(a=>!a.gps&&pointVisible(a));if(ps.length<(rect?3:2)){note(p,'Zuerst genügend Messpunkte mit Lagebezug importieren.');return}
  let list=ps.map((a,i)=>[i,a.name+' · '+(a.code||a.source||'')]),a=sel(p,'Basisanfang A',list,0),b=sel(p,'Basisende B',list,1),c=rect?sel(p,'Folgeecke C',list,2):null;
