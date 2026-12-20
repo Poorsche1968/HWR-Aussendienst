@@ -372,7 +372,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-<link rel="stylesheet" href="feld.css?v=8"></head>
+<link rel="stylesheet" href="feld.css?v=10"></head>
 <body>
 <div id="app">
   <header>
@@ -728,18 +728,29 @@ body:not(.field-legacy) #fieldEditActions{bottom:80px}
   <p id="fieldInspectText"></p>
 </dialog>
 <dialog id="fieldPrintForm" class="field-dialog field-print" aria-label="Druckvorschau">
-  <div class="field-dialog-head"><strong>Druckvorschau</strong><button class="btn" id="fpClose">Schließen</button></div>
-  <div class="field-print-grid">
-    <label>Blattformat <select id="fpFormat"><option>A4</option><option>A3</option></select></label>
-    <label>Ausrichtung <select id="fpOrient"><option value="landscape">Querformat</option><option value="portrait">Hochformat</option></select></label>
-    <label>Maßstab 1 : <input id="fpScale" type="number" min="10" max="100000" step="1"></label>
+  <header class="field-dialog-head"><strong>Druckvorschau</strong><button class="btn" id="fpClose">Schließen</button></header>
+  <div class="fpLayout">
+   <div class="fpMain">
+    <div class="fpModes"><button id="fpView" aria-pressed="true">Ausschnitt</button><button id="fpPage" aria-pressed="false">Ganzes Blatt</button></div>
+    <div id="fpStage"><canvas id="fpCanvas" aria-label="Druckbereich, zum Verschieben ziehen"></canvas></div>
+    <div id="fpHint" role="status"></div>
+   </div>
+   <div class="fpPanel">
+    <div class="fpPair"><label>Blatt<select id="fpFormat"><option>A4</option><option>A3</option></select></label>
+    <label>Ausrichtung<select id="fpOrient"><option value="landscape">Querformat</option><option value="portrait">Hochformat</option></select></label></div>
+    <label>Druckmaßstab</label>
+    <div class="fpScaleRow"><b>1 :</b><input id="fpScale" aria-label="Maßstabszahl" type="number" inputmode="numeric" min="1" max="1000000" step="1"><button id="fpFit" title="Aktuelle Kartenansicht wieder einpassen">Einpassen</button></div>
+    <div class="fpPresets"><button>50</button><button>100</button><button>200</button><button>250</button><button>500</button></div>
+    <label for="fpStyle">Schrift und Linien <output id="fpPercent"></output></label>
+    <input id="fpStyle" type="range" min="50" max="200" step="5" value="100">
+    <div id="fpSize"></div>
+    <details><summary>Ebenen und Beschriftung</summary><div id="fieldPrintChoices"></div></details>
+    <p id="fpHelp">Ziehe den Riss zum Verschieben. Der blaue Rahmen zeigt den Druckbereich.</p>
+   </div>
   </div>
-  <div id="fieldPrintChoices"></div>
-  <p class="hint">Zum Verschieben des Druckausschnitts die Vorschau ziehen.</p>
-  <canvas id="fpCanvas" width="650" height="420" aria-label="Blattvorschau"></canvas>
-  <p id="fpHint" role="status"></p>
-  <div class="row"><button class="btn on" id="fpPdf">PDF speichern</button><button class="btn" id="fpPng">PNG speichern</button></div>
+  <footer><span id="fpMeta"></span><button class="btn" id="fpPng">PNG speichern</button><button class="btn on" id="fpPdf">PDF speichern</button></footer>
 </dialog>
+
 
 <dialog id="fieldLocationDialog" class="field-dialog" aria-labelledby="fieldLocationTitle">
   <div class="field-dialog-head"><strong id="fieldLocationTitle">Standort</strong><button class="btn" id="fieldLocationClose" type="button">Schließen</button></div>
@@ -1129,12 +1140,12 @@ function drawGrid(c,kind,pw,ph){
 }
 
 /* --------- Karte: Path2D in Karten-Metern, nur Transformation --------- */
-function drawMapLayer(c,forExport){
+function drawMapLayer(c,forExport,style=1,hidePoints=false){
   if(!MAP.loaded) return;
   const m=mmPerMeter();
   c.save(); c.globalAlpha=MAP.opacity;
   c.translate(MAP.page.x,MAP.page.y); c.scale(m,-m);
-  const LW=mm=>mm/m;           // Blatt-mm -> Karten-Meter
+  const LW=mm=>mm*style/m;           // Blatt-mm -> Karten-Meter
   const L=MAP.layers,dark=!forExport&&F.mode&&fieldUi.dark;
   c.lineJoin='round'; c.lineCap='round';
   if(L.nutzung){ c.lineWidth=LW(0.12); c.strokeStyle=dark?'#809e94':'#9aa7ad'; c.fillStyle=dark?'#28413d':'rgba(150,175,150,0.14)';
@@ -1143,7 +1154,7 @@ function drawMapLayer(c,forExport){
     for(const f of MAP.byLayer.gebaeude){ if(MD.nasStyle!=='grau')c.fillStyle=dark?'#835d56':'#edc3b9';if(f.kind==='poly'&&MD.nasStyle!=='linien') c.fill(f.path); c.stroke(f.path); } }
   if(L.flurstueck){ c.strokeStyle=dark?'#bed5cf':'#26303a'; c.lineWidth=LW(0.18);
     for(const f of MAP.byLayer.flurstueck) c.stroke(f.path); }
-  if(L.punkte&&(!F.mode||forExport)){ c.fillStyle='#b02020'; const r=LW(0.4);
+  if(!hidePoints&&L.punkte&&(!F.mode||forExport)){ c.fillStyle='#b02020'; const r=LW(0.4);
     for(const f of MAP.byLayer.punkte){ for(const [idx,p] of (f.pts||[]).entries()){if(MD.omit?.has("nas:"+MAP.gnKey+":"+f.oid+":"+idx))continue; c.beginPath(); c.arc(p[0],p[1],r,0,6.2832); c.fill(); } } }
   // Hervorhebung Suchtreffer
   if(MAP.highlight){
@@ -1162,11 +1173,11 @@ function drawMapLabels(c,opt){
   const kPxPerMm = opt.pxPerMm??K();
   const dark=screen&&F.mode&&fieldUi.dark;
   const m=mmPerMeter();
-  const baseFL = clamp(MAP.labelMm,1,6), basePO = clamp(MAP.labelMm*0.8,1,6);
+  const style=opt.style||1,baseFL=clamp(MAP.labelMm,1,6)*style,basePO=clamp(MAP.labelMm*0.8,1,6)*style;
   const minMm = screen? 7/kPxPerMm : 0;                  // Mindestlesbarkeit nur am Bildschirm
   const mmViewport=(screen&&F.mode)?{x:-S.view.ox/K(),y:-S.view.oy/K(),w:CW/K(),h:CH/K()}:null;
   const page=opt.bounds??mmViewport??{x:0,y:0,...pageSize()};
-  const occ=new Set(), cellMM=3.2;
+  const occ=new Set(), cellMM=3.2*style;
   let drawn=0, suppressed=0;
   const cand=[];
   if(MAP.layers.flurstueck) for(const f of MAP.byLayer.flurstueck) if(f.label) cand.push({f,txt:f.label,mm:Math.max(baseFL,minMm),pri:f.area||0});
@@ -1191,7 +1202,7 @@ function drawMapLabels(c,opt){
     const key=Math.round(w.x/cellMM)+'/'+Math.round(w.y/cellMM);
     if(occ.has(key)){ c.restore(); suppressed++; continue; }
     occ.add(key);
-    c.lineWidth=0.35*10*2; c.strokeStyle=dark?'#1f3330':'#ffffff'; c.strokeText(L.txt,0,0);   // weißer Halo
+    c.lineWidth=0.35*10*2*style; c.strokeStyle=dark?'#1f3330':'#ffffff'; c.strokeText(L.txt,0,0);   // weißer Halo
     c.fillStyle=dark?'#f0f9f4':f.layer==='text'?'#333':'#10161c'; c.fillText(L.txt,0,0);
     c.restore(); drawn++;
   }
@@ -3763,9 +3774,9 @@ function gnDraw(c,layer,names){
   }
   c.restore();
 }
-function gnPdf(doc,layer,names,pg=pageSize()){
+function gnPdf(doc,layer,names,pg=pageSize(),style=1){
   doc.saveGraphicsState();
-  pdfSetAlpha(doc,1); doc.setLineDashPattern([],0); doc.setLineWidth(.42);
+  pdfSetAlpha(doc,1); doc.setLineDashPattern([],0); doc.setLineWidth(.42*style);
   doc.setDrawColor(0,105,108); doc.setFillColor(255,255,255);
   for(const l of layer.lines){
     const coords=l.closed?[...l.points,l.points[0]]:l.points;
@@ -3775,7 +3786,7 @@ function gnPdf(doc,layer,names,pg=pageSize()){
   if(layer.pointColor){doc.setDrawColor('#ffffff');doc.setFillColor(layer.pointColor);}
   for(const p of layer.points.values()){
     if(p.x< -1.5||p.x>pg.w+1.5||p.y< -1.5||p.y>pg.h+1.5) continue;
-    doc.circle(p.x,p.y,1.05,'FD');
+    doc.circle(p.x,p.y,1.05*style,'FD');
     if(!names||!p.name) continue;
     // Das Canvas-Label erhält auch Unicode-Punktnamen im PDF.
     const cn=document.createElement('canvas'), c=cn.getContext('2d'), scale=10, font='27px system-ui, sans-serif';
@@ -3783,7 +3794,7 @@ function gnPdf(doc,layer,names,pg=pageSize()){
     c.font=font; c.textBaseline='middle'; c.lineJoin='round'; c.lineWidth=6;
     c.strokeStyle='#fff'; c.fillStyle=layer.pointColor||'#005658';
     c.strokeText(p.name,5,20); c.fillText(p.name,5,20);
-    doc.addImage(cn.toDataURL('image/png'),'PNG',p.x+1.1,p.y-2,cn.width/scale,cn.height/scale);
+    doc.addImage(cn.toDataURL('image/png'),'PNG',p.x+1.1*style,p.y-3.6*style,cn.width*style/scale,cn.height*style/scale);
   }
   doc.restoreGraphicsState();
 }
@@ -4627,7 +4638,7 @@ function fieldLayer(points=F.layers.points,names=F.layers.names,codes=F.layers.c
   if(!points)return result;
   for(const p of MD.points){
     const w=fieldPoint(p);
-    if(w&&(printing?!p.jobHidden:pointVisible(p))&&!p.sketchOnly&&(!p.gps||(!printing&&MD.sketch?.gps)))result.points.set(p.id,{...w,name:[names?p.name:'',codes?p.code:'',MD.quality?'GST '+(p.gst||'–')+' VW '+(p.vw||'–'):''].filter(Boolean).join(' · ')});
+    if(w&&(printing===true?!p.jobHidden:pointVisible(p))&&!p.sketchOnly&&(!p.gps||(!printing&&MD.sketch?.gps)))result.points.set(p.id,{...w,name:[names?p.name:'',codes?p.code:'',MD.quality?'GST '+(p.gst||'–')+' VW '+(p.vw||'–'):''].filter(Boolean).join(' · ')});
   }
   for(const line of MD.lines){
     const vertices=line.ids.map(id=>result.points.get(id));
@@ -5258,17 +5269,18 @@ function fieldInit(){
   $('fpClose').onclick=()=>$('fieldPrintForm').close();
   $('fpPdf').onclick=()=>fieldPrintExport('pdf');
   $('fpPng').onclick=()=>fieldPrintExport('png');
-  $('fieldPrintForm').addEventListener('input',fieldPrintRefresh);
+  fpInstall();
   const canvas=$('fpCanvas');
   let drag=null;
   canvas.addEventListener('pointerdown',event=>{
-    if(event.button!==0||!fieldPrintRead())return;
+    if(event.button!==0||fpBusy||!fieldPrintRead())return;
     drag={x:event.clientX,y:event.clientY,id:event.pointerId};
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove',event=>{
     if(!drag||drag.id!==event.pointerId)return;
     const k=canvas.fieldDragScale*canvas.getBoundingClientRect().width/canvas.width;
+    if(!k)return;
     F.print.center.x-=(event.clientX-drag.x)/k;
     F.print.center.y-=(event.clientY-drag.y)/k;
     drag.x=event.clientX;drag.y=event.clientY;fieldPrintRefresh();
@@ -5353,77 +5365,149 @@ function fieldPrintChoices(){
     return '<label><input type="checkbox" id="fp_'+key+'"> '+names[key]+'</label>';
   }).join('');
 }
+let fpStart=null,fpWhole=false,fpAuto=true,fpBusy=false;
+function fitDenominator(view,format,orient){
+ const [a,b]=PAGES[format],land=orient==='landscape';
+ const dw=(land?b:a)-20,dh=(land?a:b)-20;
+ return Math.max(1,Math.ceil(Math.max(view.w/dw,view.h/dh)*1000/FIELD_UNITS-1e-9))
+}
+function fpMode(whole){
+ fpWhole=whole;
+ $('fpView').setAttribute('aria-pressed',String(!whole));
+ $('fpPage').setAttribute('aria-pressed',String(whole));
+ $('fpHelp').textContent=whole?'So wird das Blatt ausgegeben. Für den angegebenen Maßstab die PDF mit 100 % drucken.':'Ziehe den Riss zum Verschieben. Der blaue Rahmen zeigt den Druckbereich. Bei einer Maßstabsänderung bleibt der Riss stehen.';
+ fieldPrintRefresh()
+}
+function fpReset(){
+ fpAuto=true;F.print.center={...fpStart.center};
+ $('fpScale').value=fitDenominator(fpStart,$('fpFormat').value,$('fpOrient').value);
+ fpMode(false)
+}
 function fieldPrintOpen(){
-  if(!F.mode){$('btnPanel').click();return;}
-  if(!F.print.center)F.print.center=F.box?{x:F.box.x+F.box.w/2,y:F.box.y+F.box.h/2}:s2w(CW/2,CH/2);
-  $('fieldPrintForm').showModal();
-  $('fpFormat').value=F.print.format;$('fpOrient').value=F.print.orient;$('fpScale').value=F.print.scale;
-  for(const key of ['online','nas','points','names','codes','drawing'])$('fp_'+key).checked=!!F.print[key];
-  fieldPrintRefresh();
+ if(!F.mode){$('btnPanel').click();return}
+ if(S.editing)commitText();
+ const px=K();
+ fpStart={w:CW/px,h:CH/px,center:s2w(CW/2,CH/2),px};
+ const p=F.print;p.nasPoints=pointView.nas;
+ $('fpFormat').value=p.format;
+ $('fpOrient').value=CW>=CH?'landscape':'portrait';
+ for(const key of ['online','nas','points','names','codes','drawing']){
+  $('fp_'+key).checked=!!F.layers[key]&&(!(key==='nas'||key==='online')||!F.rissView)
+   &&(key!=='nas'||!!fieldNasCode())&&(key!=='online'||F.basemap==='alkis');
+ }
+ $('fpStyle').value=100;
+ $('fieldPrintForm').showModal();fpReset()
+}
+function fpInstall(){
+ $('fieldPrintForm').addEventListener('cancel',e=>{if(fpBusy)e.preventDefault()});
+ $('fpFit').onclick=fpReset;$('fpPage').onclick=()=>fpMode(true);$('fpView').onclick=()=>fpMode(false);
+ for(const b of document.querySelectorAll('.fpPresets button'))b.onclick=()=>{
+  fpAuto=false;$('fpScale').value=b.textContent;fieldPrintRefresh()
+ };
+ $('fieldPrintForm').addEventListener('input',e=>{
+  if(e.target.id==='fpScale')fpAuto=false;
+  if(fpAuto&&['fpFormat','fpOrient'].includes(e.target.id))$('fpScale').value=fitDenominator(fpStart,$('fpFormat').value,$('fpOrient').value);
+  fieldPrintRefresh()
+ });
+ new ResizeObserver(()=>{if($('fieldPrintForm').open&&fpStart)fieldPrintRefresh()}).observe($('fpStage'));
+ $('fieldPrintForm').addEventListener('close',()=>{clearTimeout(fieldPreviewRequest.timer);fieldPreviewRequest={key:'',image:null}})
 }
 function fieldPrintRead(){
-  const scale=Number($('fpScale').value);
-  if(!Number.isInteger(scale)||scale<10||scale>100000)return false;
-  Object.assign(F.print,{format:$('fpFormat').value,orient:$('fpOrient').value,scale});
-  for(const key of ['online','nas','points','names','codes','drawing'])F.print[key]=$('fp_'+key).checked;
-  return true;
+ const scale=Number($('fpScale').value);
+ if(!Number.isInteger(scale)||scale<1||scale>1000000)return false;
+ Object.assign(F.print,{format:$('fpFormat').value,orient:$('fpOrient').value,scale,style:Number($('fpStyle').value)/100});
+ for(const key of ['online','nas','points','names','codes','drawing'])F.print[key]=$('fp_'+key).checked;
+ return true
+}
+function fpTransform(g,width,height,ref,whole){
+ const fit=fitDenominator(ref,g.w>300||g.h>300?'A3':'A4',g.w>g.h?'landscape':'portrait');
+ const z=Math.min((width-28)/g.w,(height-28)/g.h)*(whole?1:1000/(fit*FIELD_UNITS*g.k));
+ return {z,x:(width-g.w*z)/2,y:(height-g.h*z)/2}
 }
 function fieldPrintRefresh(){
-  const valid=fieldPrintRead();
-  $('fpPdf').disabled=!valid;$('fpPng').disabled=!valid;
-  if(!valid){$('fpHint').textContent='Maßstab zwischen 1:10 und 1:100000 eingeben.';return;}
-  const geo=fieldPrintGeometry(F.print),cv=$('fpCanvas'),c=cv.getContext('2d');
-  const z=Math.min((cv.width-20)/geo.w,(cv.height-14)/geo.h);
-  const offset={x:(cv.width-geo.w*z)/2,y:(cv.height-geo.h*z)/2};
-  cv.fieldDragScale=z*geo.k;
-  c.fillStyle='#e7efef';c.fillRect(0,0,cv.width,cv.height);c.save();
-  c.translate(offset.x,offset.y);c.scale(z,z);
-  const wantsOnline=F.print.online&&F.print.scale<=5000;
-  let preview=null;
-  if(wantsOnline){
-    const url=fieldWmsUrl(geo.box,Math.max(1,Math.round(geo.dw*z)),Math.max(1,Math.round(geo.dh*z)));
-    if(fieldPreviewRequest.key!==url){
-      clearTimeout(fieldPreviewRequest.timer);
-      const request={key:url,image:null,error:false,timer:null};
-      fieldPreviewRequest=request;
-      request.timer=setTimeout(async()=>{
-        if(!$('fieldPrintForm').open||fieldPreviewRequest!==request)return;
-        try{request.image=await fieldReadImage(url);}catch{request.error=true;}
-        if($('fieldPrintForm').open&&fieldPreviewRequest===request)fieldPrintRefresh();
-      },350);
-    }
-    preview=fieldPreviewRequest.image;
+ if(!fpStart||!$('fieldPrintForm').open)return;
+ const valid=fieldPrintRead();
+ $('fpPdf').disabled=fpBusy||!valid;$('fpPng').disabled=fpBusy||!valid;
+ if(!valid){$('fpHint').textContent='Ganze Maßstabszahl zwischen 1 und 1.000.000 eingeben.';return}
+ const p=F.print,geo=fieldPrintGeometry(p),cv=$('fpCanvas'),c=cv.getContext('2d');
+ const rect=$('fpStage').getBoundingClientRect();
+ if(rect.width<40||rect.height<40)return;
+ const ratio=Math.min(3,Math.max(1.5,devicePixelRatio||1));
+ cv.width=Math.round(rect.width*ratio);cv.height=Math.round(rect.height*ratio);
+ const {z,x,y}=fpTransform(geo,cv.width,cv.height,fpStart,fpWhole);
+ cv.fieldDragScale=z*geo.k;
+ $('fpPercent').textContent=Math.round(p.style*100)+' %';
+ $('fpSize').textContent='Maßzahlen '+nf(2.7*p.style,2)+' mm · Wände '+nf(.38*p.style,2)+' mm';
+ $('fpMeta').textContent=p.format+' · '+geo.w+' × '+geo.h+' mm · 1:'+p.scale;
+ for(const b of document.querySelectorAll('.fpPresets button'))b.setAttribute('aria-pressed',String(+b.textContent===p.scale));
+ c.save();c.translate(x,y);c.scale(z,z);
+ const wantsOnline=p.online&&p.scale<=5000;
+ let preview=null;
+ if(wantsOnline){
+  const shape=geo.dw/geo.dh;
+  const url=fieldWmsUrl(geo.box,Math.min(1800,Math.round(1800*shape)),Math.min(1800,Math.round(1800/shape)));
+  if(fieldPreviewRequest.key!==url){
+   clearTimeout(fieldPreviewRequest.timer);
+   const request={key:url,image:null,error:false,timer:null};fieldPreviewRequest=request;
+   request.timer=setTimeout(async()=>{
+    if(!$('fieldPrintForm').open||fieldPreviewRequest!==request)return;
+    try{request.image=await fieldReadImage(url)}catch{request.error=true}
+    if(fieldPreviewRequest===request)fieldPrintRefresh()
+   },350)
   }
-  fieldPrintCanvas(c,geo,F.print,preview,true);c.restore();
-  const names=[];
-  if(F.print.drawing)names.push('Zeichnung');
-  if(F.print.nas&&fieldNasCode())names.push('NAS');
-  if(F.print.points)names.push('Messpunkte'+(F.print.names?' · Namen':'')+(F.print.codes?' · Codes':''));
-  if(wantsOnline)names.push(preview?'Online-ALKIS':fieldPreviewRequest.error?
-    'Online-ALKIS derzeit nicht geladen':'Online-ALKIS lädt');
-  const unavailable=F.print.online&&F.print.scale>5000?' · Online-ALKIS außerhalb des Darstellungsmaßstabs':
-    F.print.nas&&!fieldNasCode()?' · Keine platzierbare NAS geladen':'';
-  $('fpHint').textContent=nf(geo.box.w/FIELD_UNITS,1)+' × '+nf(geo.box.h/FIELD_UNITS,1)+' m · '+(names.join(', ')||'keine Ebene gewählt')+unavailable;
+  preview=fieldPreviewRequest.image
+ }
+ fieldPrintCanvas(c,geo,p,preview,true,fpWhole?null:[-x/z,-y/z,cv.width/z,cv.height/z]);
+ if(!fpWhole){
+  c.strokeStyle='#1677de';c.lineWidth=1.5*ratio/z;c.strokeRect(geo.margin,geo.margin,geo.dw,geo.dh)
+ }
+ c.restore();
+ const clipped=x<0||y<0;
+ const hints=['1:'+p.scale+' · '+nf(geo.dw*p.scale/1000,2)+' × '+nf(geo.dh*p.scale/1000,2)+' m'];
+ if(clipped)hints.push('Rahmen außerhalb der Ansicht – „Ganzes Blatt“ zeigt alles.');
+ else if(!fpWhole&&(geo.box.w<fpStart.w||geo.box.h<fpStart.h))hints.push('Nur der Bereich im Rahmen wird gedruckt.');
+ if(p.online&&!preview)hints.push(!wantsOnline?'Online-ALKIS nur bis 1:5000':fieldPreviewRequest.error?'Online-ALKIS nicht verfügbar':'Online-ALKIS lädt …');
+ if(p.nas&&!fieldNasCode())hints.push('Keine platzierbare NAS');
+ $('fpHint').textContent=hints.join(' · ')
 }
-function fieldPrintCanvas(c,g,p,image,drawObjects=true){
+function fpLayer(p,g){
+ const l=fieldLayer(true,p.names,p.codes,'view');
+ if(p.drawing)for(const pt of MD.sketch?.pts||[])if(pt.ref&&!pointView.ids)l.points.delete(pt.ref);
+ const at=q=>{const t=g.at(q);return {x:t.x/p.style,y:t.y/p.style}};
+ return {...l,points:new Map([...l.points].map(([id,q])=>[id,{...at(q),name:q.name}])),lines:l.lines.map(line=>({...line,points:line.points.map(at)}))}
+}
+function fpObject(o,p,g){
+ const item=fieldObjectToPrint(fieldLineResolved(o),g);
+ for(const key of ['size','width','cap','capR'])if(Number.isFinite(item[key]))item[key]*=p.style/g.k;
+ return item
+}
+
+function fieldPrintCanvas(c,g,p,image,drawObjects=true,context=null){
   c.fillStyle='#fff';c.fillRect(0,0,g.w,g.h);
   c.save();
-  c.beginPath();c.rect(g.margin,g.margin,g.dw,g.dh);c.clip();
+  c.beginPath();
+  if(context)c.rect(...context);else c.rect(g.margin,g.margin,g.dw,g.dh);
+  c.clip();
   if(image)c.drawImage(image,g.margin,g.margin,g.dw,g.dh);
-  c.translate(g.margin-g.box.x*g.k,g.margin-g.box.y*g.k);c.scale(g.k,g.k);
-  if(p.nas&&fieldNasCode()){drawMapLayer(c,true);drawMapLabels(c,{mode:'export',labels:true,pxPerMm:g.k,bounds:g.box});
-    if(MAP.layers.punkte&&p.names){
-     c.save();c.font='2.5px system-ui';c.fillStyle='#17576b';c.textAlign='left';
-     for(const pt of nasPoints()){const w=fieldPoint(pt);if(w)c.fillText(pt.name+(MD.quality?' GST '+(pt.gst||'–')+' VW '+(pt.vw||'–'):''),w.x+1,w.y-1)}
+  const ink=p.style/g.k;c.save();c.translate(g.margin-g.box.x*g.k,g.margin-g.box.y*g.k);c.scale(g.k,g.k);
+  if(p.nas&&fieldNasCode()){drawMapLayer(c,true,ink,!p.nasPoints);drawMapLabels(c,{mode:'export',labels:true,pxPerMm:g.k,bounds:g.box,style:ink});
+    if(p.nasPoints&&MAP.layers.punkte&&p.names){
+     c.save();c.scale(ink/10,ink/10);c.font='25px system-ui';c.fillStyle='#17576b';c.textAlign='left';
+     for(const pt of nasPoints()){const w=fieldPoint(pt);if(w)c.fillText(pt.name+(MD.quality?' GST '+(pt.gst||'–')+' VW '+(pt.vw||'–'):''),w.x*10/ink+10,w.y*10/ink-10)}
      c.restore();
     }
   }
-  if(p.drawing)studioRender(c,1,true);
+  if(p.drawing)studioRender(c,g.k,true,p);
+  c.restore();
   if(drawObjects){
-    if(p.points)gnDraw(c,fieldLayer(true,p.names,p.codes,true),p.names||p.codes);
-    if(p.drawing)for(const o of S.objects)drawObj(c,fieldLineResolved(o),{mode:'export'});
+    if(p.points){c.save();c.scale(p.style,p.style);gnDraw(c,fpLayer(p,g),p.names||p.codes);c.restore()}
+    if(p.drawing)for(const o of S.objects)drawObj(c,fpObject(o,p,g),{mode:'export'});
   }
   c.restore();
+  if(context){
+    c.save();c.fillStyle='rgba(218,225,233,.78)';c.beginPath();c.rect(...context);c.rect(0,0,g.w,g.h);c.fill('evenodd');
+    c.fillStyle='#fff';c.beginPath();c.rect(0,0,g.w,g.h);c.rect(g.margin,g.margin,g.dw,g.dh);c.fill('evenodd');c.restore()
+  }
   if(drawObjects){
     c.fillStyle='#173f43';c.font='2.8px system-ui';
     c.fillText('HWR Außendienst · 1:'+p.scale+' · EPSG:25832',g.margin,g.h-4);
@@ -5448,13 +5532,10 @@ function fieldPrintPdf(p,g,image,background){
   doc.saveGraphicsState();
   doc.rect(g.margin,g.margin,g.dw,g.dh,null);doc.clip();doc.discardPath();
   if(p.points){
-    const layer=fieldLayer(true,p.names,p.codes,true);
-    const printed={points:new Map([...layer.points].map(([id,q])=>[id,{...g.at(q),name:q.name}])),
-      lines:layer.lines.map(l=>({...l,points:l.points.map(g.at)})),pointColor:layer.pointColor};
-    gnPdf(doc,printed,p.names||p.codes,{w:g.w,h:g.h});
+    gnPdf(doc,fpLayer({...p,style:1},g),p.names||p.codes,{w:g.w,h:g.h},p.style);
   }
   if(p.drawing)for(const o of S.objects){
-    const clone=fieldObjectToPrint(fieldLineResolved(o),g);
+    const clone=fpObject(o,p,g);
     if(clone.type==='path'&&clone.points.length===1){
       doc.setFillColor(clone.color);doc.circle(clone.points[0].x,clone.points[0].y,clone.width/2,'F');
     }else pdfDrawObj(doc,clone);
@@ -5464,8 +5545,23 @@ function fieldPrintPdf(p,g,image,background){
   if(image)doc.text('© GeoBasis-DE/LGLN '+new Date().getFullYear()+' · CC BY 4.0',g.margin,6);
   return doc;
 }
+async function fpPng300(blob){
+ const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+ const chunk=new Uint8Array(21),v=new DataView(chunk.buffer);
+ v.setUint32(0,9);v.setUint32(4,0x70485973);
+ v.setUint32(8,11811);v.setUint32(12,11811);chunk[16]=1;
+ v.setUint32(17,nasZipCrc(chunk.subarray(4,17)));
+ const pieces=[bytes.subarray(0,33),chunk];
+ for(let i=33;i+12<=bytes.length;){
+  const next=i+12+view.getUint32(i);
+  if(view.getUint32(i+4)!==0x70485973)pieces.push(bytes.subarray(i,next));
+  i=next
+ }
+ return new Blob(pieces,{type:'image/png'})
+}
 async function fieldPrintExport(kind){
-  if(!fieldPrintRead())return;
+  if(fpBusy||!fieldPrintRead())return;
+  fpBusy=true;$('fieldPrintForm').querySelector('.fpLayout').inert=true;$('fpClose').disabled=true;
   const p={...F.print,center:{...F.print.center}},g=fieldPrintGeometry(p);
   $('fpPdf').disabled=true;$('fpPng').disabled=true;
   let image=null,skipped=false;
@@ -5490,13 +5586,13 @@ async function fieldPrintExport(kind){
       fieldPrintCanvas(c,g,p,image,true);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
       if(!blob)throw new Error('Das PNG konnte nicht erzeugt werden.');
-      download(blob,name+'.png');
+      download(await fpPng300(blob),name+'.png');
     }
     fieldPrintRefresh();
     if(skipped)$('fpHint').textContent+=' · Datei ausgegeben. Online-ALKIS wegen Ladefehler ausgelassen.';
     else $('fpHint').textContent+=' · '+kind.toUpperCase()+' ausgegeben.';
   }catch(error){$('fpHint').textContent='Export fehlgeschlagen: '+error.message;}
-  finally{$('fpPdf').disabled=false;$('fpPng').disabled=false;}
+  finally{fpBusy=false;$('fieldPrintForm').querySelector('.fpLayout').inert=false;$('fpClose').disabled=false;$('fpPdf').disabled=false;$('fpPng').disabled=false;}
 }
 
 const RISS_DEFAULT_COLOR='#c52222';
@@ -6229,7 +6325,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=9"></script><script>
+</script><script src="feld.js?v=10"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();

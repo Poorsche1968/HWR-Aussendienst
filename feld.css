@@ -148,3 +148,48 @@ dialog.jobReview[open]{display:flex;flex-direction:column}
 .fx .arcChoice{justify-content:space-between;flex-wrap:wrap;border:1px solid var(--border)}
 .fx .arcChoice.on{border-color:var(--active)}
 .arcChoice small{font-size:13px;font-variant-numeric:tabular-nums}
+
+#fieldPrintForm{width:min(1220px,96vw);max-width:96vw;height:min(890px,94dvh);max-height:94dvh;padding:0;overflow:hidden;background:var(--surface,#fff);color:var(--ink,#192530);border:1px solid var(--border);border-radius:18px;font:15px system-ui}
+#fieldPrintForm[open]{display:flex;flex-direction:column}
+#fieldPrintForm header,#fieldPrintForm footer{display:flex;align-items:center;gap:12px;padding:12px 18px;margin:0;flex:none}
+#fieldPrintForm footer{justify-content:flex-end;border-top:1px solid var(--border)}
+#fpMeta{margin-right:auto;font-size:14px}
+#fieldPrintForm button{background:var(--quiet,#edf1f6);border:1px solid transparent;color:inherit;min-height:38px;border-radius:10px;padding:7px 12px;font:600 14px system-ui;cursor:pointer}
+#fieldPrintForm #fpPdf{background:#0869dc;color:white}
+#fieldPrintForm button:disabled{opacity:.5}
+.fpLayout{display:grid;grid-template-columns:minmax(0,1fr) 302px;flex:1;min-height:0;border-top:1px solid var(--border)}
+.fpMain{min-height:0;min-width:0;display:flex;flex-direction:column;background:var(--quiet,#edf1f6)}
+.fpModes{margin:10px auto 0;display:flex;gap:4px;padding:3px;background:var(--surface);border-radius:12px}
+#fieldPrintForm .fpModes button{background:transparent}
+#fieldPrintForm .fpModes [aria-pressed=true]{color:var(--active,#0762c1);background:var(--quiet,#edf1f6)}
+#fpStage{position:relative;min-height:0;flex:1}
+#fieldPrintForm #fpCanvas{position:absolute;inset:0;width:100%;height:100%;background:transparent}
+#fpCanvas:active{cursor:grabbing}
+#fieldPrintForm #fpHint{margin:0;padding:6px 12px 12px;text-align:center;color:inherit;font:14px/1.35 system-ui}
+.fpPanel{padding:14px 18px;overflow:auto;min-width:0}
+.fpPanel label,.fpPanel summary{font-weight:550;font-size:14px}
+.fpPanel summary{cursor:pointer;padding:12px 0}
+.fpPanel select,.fpPanel input[type=number]{display:block;background:var(--quiet,#edf1f6);color:inherit;border:1px solid var(--border);border-radius:9px;min-width:0;width:100%;font-size:16px;padding:9px 5px;margin-top:5px}
+.fpPair{display:grid;grid-template-columns:1fr 1.65fr;gap:10px}
+.fpScaleRow,.fpPresets{display:flex;align-items:center;gap:6px}
+#fieldPrintForm .fpScaleRow input{margin:0;flex:1}
+.fpPresets{margin:8px 0 18px}
+#fieldPrintForm .fpPresets button{flex:1;padding:4px;min-width:0}
+#fieldPrintForm .fpPresets [aria-pressed=true]{border-color:var(--active);color:var(--active)}
+#fpPercent{float:right}#fpStyle{width:100%;margin:5px 0;accent-color:#0869dc}
+#fpSize,#fpHelp{font-size:14px;color:var(--muted);line-height:1.45;margin:6px 0 14px}
+#fieldPrintChoices{display:block}#fieldPrintChoices input{accent-color:#0869dc}
+@media(max-width:740px),(max-height:475px) and (orientation:portrait){
+ #fieldPrintForm{height:97dvh;max-height:97dvh}
+ .fpLayout{grid-template-columns:1fr;grid-template-rows:55% 45%}
+ .fpPanel{padding:2px 14px 14px}
+ #fieldPrintForm header,#fieldPrintForm footer{padding:7px 10px;gap:6px}
+ #fieldPrintForm footer button{font-size:13px;flex:1;padding:6px}
+ #fpMeta{display:none}.fpModes{margin-top:5px}
+ #fieldPrintForm #fpHint{font-size:13px;padding:2px 8px 6px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .fpLayout{grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:100%}
+ #fieldPrintForm header,#fieldPrintForm footer{padding:4px 10px}
+ #fieldPrintForm #fpHint{font-size:12px;padding:2px}
+}

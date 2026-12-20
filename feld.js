@@ -234,8 +234,8 @@ studioMeasurements=(c,k)=>{
   if(p.name)textAt(c,add(p,{x:0,y:-16/k}),p.name,13/k,col,bg)
  }c.restore()
 }
-studioRender=(c,k,print=false)=>{
- let d=book(),u=print?1:1/k,sz=print?2.7:14*u,bg=print?'white':fieldTheme('#fff','#191c21'),black=print?'#111':fieldTheme('#181a1f','#f4f4f6'),red=print?'#cf2128':fieldTheme('#d62c30','#ff6969'),blue=fieldTheme('#0668ed','#68acff'),col=x=>x.old?black:red;
+studioRender=(c,k,print=false,settings=F.print)=>{
+ let d=book(),u=print?(settings.style||1)/k:1/k,sz=print?2.7*u:14*u,bg=print?'white':fieldTheme('#fff','#191c21'),black=print?'#111':fieldTheme('#181a1f','#f4f4f6'),red=print?'#cf2128':fieldTheme('#d62c30','#ff6969'),blue=fieldTheme('#0668ed','#68acff'),col=x=>x.old?black:red;
  const index=new Map(d.pts.map(q=>[q.id,q]));const get=id=>!print&&preview?.moves?.get(id)||index.get(id);
  if(!print)labelHits=[];
  c.save();
@@ -251,7 +251,7 @@ studioRender=(c,k,print=false)=>{
   const a=get(e.a),b=get(e.b);if(!a||!b)continue;
   let length=near(a,b),v=unit(a,b),n=normal(v),color=!print&&preview?.edge===e.id?blue:col(e);
   if(!print&&preview?.moves&&(preview.moves.has(e.a)||preview.moves.has(e.b)))stroke(c,pos(e.a),pos(e.b),'#9097a1',1.4*u,[4*u,4*u]);
-  stroke(c,a,b,color,print?.38:2.25*u,e.dash==='dash'?[sz*.65,sz*.4]:e.dash==='dot'?[sz*.15,sz*.28]:[]);
+  stroke(c,a,b,color,print?.38*u:2.25*u,e.dash==='dash'?[sz*.65,sz*.4]:e.dash==='dot'?[sz*.15,sz*.28]:[]);
   let rot=Math.atan2(v.y,v.x);
   const labelSide=(e.flip?-1:1)*(signs.get(e.id)||-1);
   if(e.foot?labelSide>0:(rot>Math.PI/2+.001||rot< -Math.PI/2-.001))rot+=Math.PI;
@@ -263,9 +263,9 @@ studioRender=(c,k,print=false)=>{
  }
  drawDimensions(c,get,sz,print,black,red,bg);
  for(const p of d.pts){
-  const a=get(p.id);mark(c,a,print?.86:5.7*u,col(p),bg,print?.44:2.7*u);
+  const a=get(p.id);mark(c,a,print?.86*u:5.7*u,col(p),bg,print?.44*u:2.7*u);
   if(!print&&assign===p.id)mark(c,a,13*u,'transparent',blue,2*u);
-  if((print?F.print.names:F.layers.names)&& (print||k>2.2))textAt(c,add(a,{x:-sz*(.95+String(p.name).length*.22),y:-sz*.84}),[p.name,(print?F.print.codes:F.layers.codes)?p.code:''].filter(Boolean).join(' · '),sz*.85,col(p),bg)
+  if((print?settings.names:F.layers.names)&& (print||k>2.2))textAt(c,add(a,{x:-sz*(.95+String(p.name).length*.22),y:-sz*.84}),[p.name,(print?settings.codes:F.layers.codes)?p.code:''].filter(Boolean).join(' · '),sz*.85,col(p),bg)
  }
  if(!print){
   if(assign&&target)stroke(c,pos(assign),fieldPoint(target),blue,2*u,[4*u,4*u]);
