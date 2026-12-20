@@ -36,7 +36,7 @@ function detail(t){
  if(!mob()&&innerWidth<1150)$f('Docs').hidden=true;
  rightOpen=true;$f('Detail').style.maxHeight='';layout();let p=title($f('Detail'),t,()=>{studioDismiss();toolbar()});p.scrollTop=0;return p
 }
-studioDismiss=()=>{if(active==='Maßkette')active='Auswahl';dimStart=null;if($f('Detail')&&rightOpen&&mob()&&book().pts.length&&book().pts.length<=30)refitSoon();preview=null;target=null;assign=null;rightOpen=false;pointer=null;chain=[];dashes=[];if($f('Detail')){layout();toolbar();requestRender()}};
+studioDismiss=()=>{if(active==='Maßkette')active='Auswahl';dimStart=null;dimDraft=null;if($f('Detail')&&rightOpen&&mob()&&book().pts.length&&book().pts.length<=30)refitSoon();preview=null;target=null;assign=null;rightOpen=false;pointer=null;chain=[];dashes=[];if($f('Detail')){layout();toolbar();requestRender()}};
 studioReset=()=>{pointView.ids=null;pointView.nas=true;studioDismiss();active='Auswahl';files=[];docs=[];$f('Docs').hidden=true;studioStarted=true;groupId=null;changes=false;layout()};
 function commit(){studioStarted=true;changes=true;pushHist();studioSync();requestRender()}
 function done(){studioDismiss();commit()}
@@ -104,7 +104,8 @@ function toolbar(){
  let dock=$f('Dock');dock.replaceChildren();
  ['Auswahl','Punkt','Linie','Gebäude','Maß','Zuordnen','Text','Stift'].forEach((t,i)=>btn(dock,['select','point','line','home','ruler','link','letter','pen'][i],t,()=>tool(t),active===t?'on':''));
  let h=$f('Hint');h.replaceChildren();h.hidden=rightOpen||active==='Auswahl';
- if(active==='Maßkette'){
+ if(dimDraft)stationTools(h);
+ else if(active==='Maßkette'){
   el(h,'span','',dimStart?'Ab '+pos(dimStart).name+' · Endpunkt wählen':'Startpunkt wählen');
   btn(h,'close','',()=>tool('Auswahl'))
  }else if(active==='Maß'&&!h.hidden){
@@ -151,66 +152,144 @@ function options(){let p=menu('Werkzeuge');if(innerWidth<=850)for(let a of ['Bes
 }
 function extra(){let p=menu('Weitere Werkzeuge');for(const b of $('toolbar').querySelectorAll('button[data-tool]'))entry(p,'pen',b.title||b.textContent,go(()=>{tool('Auswahl');setTool(b.dataset.tool)}));entry(p,'ruler','Maßkette und Risseinstellungen',click('rissMenuOpen'));entry(p,'file','Plotbox',go(()=>{tool('Auswahl');setTool('plotbox')}))}
 const xy=(p)=>({x:p.x,y:p.y}), add=(p,v,t=1)=>({x:p.x+t*v.x,y:p.y+t*v.y}), dif=(a,b)=>({x:a.x-b.x,y:a.y-b.y}), dot=(a,b)=>a.x*b.x+a.y*b.y, unit=(a,b)=>{let l=near(a,b)||1;return{x:(b.x-a.x)/l,y:(b.y-a.y)/l}}, normal=u=>({x:-u.y,y:u.x});
-let dimHits=[],dimStart=null;
+let dimHits=[],dimStart=null,dimDraft=null;
 function stations(d,get){
  const a=get(d.a),b=get(d.b);
  if(!a||!b||near(a,b)<.002)return null;
  const v=unit(a,b),n=normal(v),length=near(a,b);
- const points=[{id:d.a,t:0}];
+ const candidates=[],selected=d.v14?new Set(d.via):null;
  for(const p of book().pts){
   if(p.id===d.a||p.id===d.b)continue;
   const delta=dif(get(p.id),a),t=dot(delta,v);
-  if(t>.002&&t<length-.002&&Math.abs(dot(delta,n))<=.002)points.push({id:p.id,t});
+  // Two drawing units represent one metre. Legacy chains keep their 1 mm tolerance.
+  if(t>.002&&t<length-.002&&Math.abs(dot(delta,n))<=(selected ? .04 : .002))candidates.push({id:p.id,t});
  }
- points.push({id:d.b,t:length});points.sort((x,y)=>x.t-y.t);
- return {a,b,v,n,length,points:points.filter((p,i)=>!i||p.t-points[i-1].t>.002)}
+ candidates.sort((x,y)=>x.t-y.t);
+ const points=[{id:d.a,t:0}];
+ for(const pt of candidates)if((!selected||selected.has(pt.id))&&pt.t-points.at(-1).t>.002)points.push(pt);
+ points.push({id:d.b,t:length});
+ return {a,b,v,n,length,points,candidates}
+}
+function visibleChains(print){
+ const saved=book().dimensions||[];
+ return !print&&dimDraft?[...saved.filter(d=>d!==dimDraft.original),dimDraft.d]:saved
+}
+function stationSide(d,geo,id,get){
+ const wanted=d.flip?-1:1;
+ let right=false,left=false;
+ for(const e of book().edges){
+  const u=get(e.a),v=get(e.b);
+  if(!u||!v)continue;
+  for(const [at,to] of [[u,v],[v,u]]){
+   if(near(at,get(id))>.04)continue;
+   const delta=dif(to,at),dist=dot(delta,geo.n);
+   if(Math.abs(dist)<Math.max(.002,near(at,to)*.08))continue;
+   if(dist>0)right=true;else left=true
+  }
+ }
+ return right===left?wanted:right?-1:1
 }
 function drawDimensions(c,get,sz,print,black,red,bg){
  if(!print)dimHits=[];
- for(const d of book().dimensions||[]){
+ for(const d of visibleChains(print)){
   const geo=stations(d,get);if(!geo)continue;
-  const {a,b,v,n,length,points}=geo,color=pos(d.a).old?black:red;
+  const {a,b,v,n,length,points}=geo,color=d.v14?red:pos(d.a).old?black:red;
   const out=d.flip?1:-1,offset=(d.gap||3)*sz*out;
-  const from=add(a,n,offset),to=add(b,n,offset),rot=Math.atan2(v.y,v.x)+(out>0?Math.PI:0);
-  stroke(c,from,to,color,sz*.075);
-  if(!print)dimHits.push({d,a:from,v,length});
+  const from=add(a,n,offset),to=add(b,n,offset);
+  let rot=Math.atan2(v.y,v.x)+(out>0?Math.PI:0);
+  if(d.v14){
+   rot=Math.atan2(n.y,n.x);
+   if(rot>Math.PI/2||rot<=-Math.PI/2)rot+=Math.PI;
+   if(!print&&dimDraft?.d===d)stroke(c,a,b,'#1675ee',sz*.14,[sz*.4,sz*.3])
+  }else{
+   stroke(c,from,to,color,sz*.075);
+   if(!print)dimHits.push({d,a:from,v,length})
+  }
   let prev=-Infinity,lane=0;
   for(const {t,id} of points){
-   const tick=add(from,v,t);
-   stroke(c,add(tick,n,-sz*.32),add(tick,n,sz*.32),color,sz*.085);
-   lane=t-prev<sz*2.7?lane+1:0;prev=t;
-   const dest=add(tick,n,out*sz*(1.15+1.55*lane));
-   const str=nf(t/2,2);
+   const tick=add(from,v,t),origin=add(a,v,t),str=nf(t/2,2);
    const obj=(d.labels??={})['pt_'+id]??={};
-   caption(c,obj,add(a,v,t),dif(dest,add(a,v,t)),[['chain',str,.91]],sz,color,bg,print,rot,{d,id,last:id===d.b});
-   if(!print)dimHits.push({d,a:dest,v,length:0});
+   let dest;
+   if(d.v14){
+    const side=obj.side||stationSide(d,geo,id,get);
+    const gap=(d.gap||2.8)+(str.length-4)*.26;
+    dest=add(origin,n,side*sz*gap*(obj.labelScale||1))
+   }else{
+    stroke(c,add(tick,n,-sz*.32),add(tick,n,sz*.32),color,sz*.085);
+    lane=t-prev<sz*2.7?lane+1:0;prev=t;
+    dest=add(tick,n,out*sz*(1.15+1.55*lane));
+    if(!print)dimHits.push({d,a:dest,v,length:0})
+   }
+   caption(c,obj,origin,dif(dest,origin),[['chain',str,.91]],sz,color,bg,print,rot,{d,id,last:id===d.b})
   }
  }
 }
 function beginDimension(q){
- studioDismiss();active='Maßkette';dimStart=q?.id||null;assign=dimStart;toolbar();requestRender()
+ studioDismiss();active='Maßkette';dimStart=q?.id??null;assign=dimStart;toolbar();requestRender()
+}
+function selectStations(original,a=original.a,b=original.b){
+ const d=original?structuredClone(original):{a,b,v14:true,via:[]};
+ if(original&&a!==d.a){d.a=a;d.b=b;for(const item of Object.values(d.labels||{}))delete item.side}
+ const prior=stations(d,pos);
+ if(!prior)return msg('Start und Ende prüfen.');
+ if(!d.v14){d.v14=true;d.via=prior.points.slice(1,-1).map(p=>p.id);delete d.gap;delete d.flip}
+ studioDismiss();active='Maßkette';dimDraft={d,original};toolbar();requestRender()
+}
+function finishStations(){
+ const {d,original}=dimDraft;
+ const dims=book().dimensions??=[];
+ if(original)dims[dims.indexOf(original)]=d;else dims.push(d);
+ active='Auswahl';dimDraft=null;done()
+}
+function stationTools(h){
+ const {d}=dimDraft,geo=stations(d,pos);
+ if(!geo){btn(h,'close','Abbrechen',()=>tool('Auswahl'));return}
+ const mid=geo.points.slice(1,-1),all=geo.candidates.filter((p,i,a)=>!i||p.t-a[i-1].t>.002);
+ el(h,'span','',pos(d.a).name+' → '+pos(d.b).name+' · '+(all.length?'Zwischenpunkte antippen ('+mid.length+'/'+all.length+')':'Keine Zwischenpunkte'));
+ if(all.length)btn(h,'',mid.length===all.length?'Keine':'Alle',()=>{d.via=mid.length===all.length?[]:all.map(p=>p.id);toolbar();requestRender()});
+ btn(h,'','Fertig',finishStations,'primary');ic(h,'close','Abbrechen',()=>tool('Auswahl'))
+}
+function stationMarkers(c,get,u){
+ const d=dimDraft.d,geo=stations(d,get);if(!geo)return;
+ const ids=new Set(geo.points.map(p=>p.id));
+ for(const pt of [...geo.candidates,{id:d.a},{id:d.b}]){
+  const p=get(pt.id),on=ids.has(pt.id);
+  mark(c,p,10*u,'transparent','#fff',4*u);
+  mark(c,p,10*u,'transparent',on?'#0068ef':'#e99314',2.4*u);
+  if(on)mark(c,p,5*u,'#0068ef','#fff',1.3*u)
+ }
 }
 function dimensionDetail(d){
  if(mob())refitSoon();
  let p=detail('Maßkette '+pos(d.a).name+' → '+pos(d.b).name),geo=stations(d,pos);
  if(geo)for(const pt of geo.points)data(p,pos(pt.id).name,m(pt.t/2));
  else note(p,'Start und Ende liegen zusammen. Punkte prüfen.');
- el(p,'small','','Laufende Maße aus der Skizze. Zwischenpunkte auf der Geraden werden automatisch berücksichtigt.');
- const gap=inp(p,'Abstand zur Linie',d.gap||3);gap.type='range';gap.min=1.8;gap.max=8;gap.step=.1;gap.oninput=()=>{d.gap=+gap.value;requestRender()};gap.onchange=commit;
+ act(p,'Zwischenpunkte wählen',()=>selectStations(d),'primary');
+ note(p,'Blau markierte Punkte erhalten ein Maß. Orange Punkte kannst du antippen, um sie hinzuzufügen.');
+ const gap=inp(p,'Abstand zur Linie',d.gap||(d.v14?2.8:3));gap.type='range';gap.min=1.8;gap.max=8;gap.step=.1;gap.oninput=()=>{d.gap=+gap.value;requestRender()};gap.onchange=commit;
  act(p,'Seite wechseln',()=>{flipChain(d);commit()});
- act(p,'Richtung umkehren',()=>{[d.a,d.b]=[d.b,d.a];d.flip=!d.flip;commit();dimensionDetail(d)});
+ act(p,'Richtung umkehren',()=>{[d.a,d.b]=[d.b,d.a];if(!d.v14)d.flip=!d.flip;else for(const item of Object.values(d.labels||{}))delete item.side;commit();dimensionDetail(d)});
  act(p,'Maßkette entfernen',()=>{book().dimensions=book().dimensions.filter(x=>x!==d);done()},'danger');
 }
 function dimensionTap(w){
+ if(dimDraft){
+  const d=dimDraft.d,geo=stations(d,pos);if(!geo)return;
+  const q=nearest(w,geo.candidates.map(pt=>pos(pt.id)),21);
+  if(!q)return msg('Orange oder blaue Zwischenpunkte antippen. Start und Ende bleiben gesetzt.');
+  const at=geo.candidates.find(pt=>pt.id===q.id);
+  const remove=d.via.includes(q.id);
+  d.via=d.via.filter(id=>!geo.candidates.some(pt=>pt.id===id&&Math.abs(pt.t-at.t)<=.002));
+  if(!remove)d.via.push(q.id);
+  toolbar();requestRender();return
+ }
  let q=nearest(w,book().pts);
  if(!q)return msg('Bitte eine Skizzenecke antippen.');
- if(!dimStart)return beginDimension(q);
+ if(dimStart==null)return beginDimension(q);
  if(!pos(dimStart)||near(q,pos(dimStart))<.002)return msg('Anderen Endpunkt auswählen.');
- const dims=book().dimensions??=[];
- let d=dims.find(x=>[x.a,x.b].includes(dimStart)&&[x.a,x.b].includes(q.id));
- if(!d){d={a:dimStart,b:q.id};dims.push(d);commit()}
- dimStart=null;assign=null;active='Auswahl';toolbar();dimensionDetail(d);requestRender()
+ const existing=book().dimensions?.find(x=>[x.a,x.b].includes(dimStart)&&[x.a,x.b].includes(q.id));
+ selectStations(existing,dimStart,q.id)
 }
+
 
 // Labels are laid out separately for the display and the printed sheet.
 let captions=[],pendingLabels=[];
@@ -236,7 +315,10 @@ function caption(c,owner,origin,fallback,lines,size,color,bg,print,base=0,chainI
   let center=add(origin,offset);
   const variants=[center];
   if(!fixed){
-   if(!owner.ids&&key==='name'){
+   if(chainInfo?.d.v14){
+    const dir=dot(offset,v)<0?-1:1;
+    for(const delta of [1.4,2.8,4.2,5.6])variants.push(add(center,v,dir*delta*step))
+   }else if(!owner.ids&&key==='name'){
     for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1],[-1,0],[1,0],[0,-1],[0,1]])
      variants.push(add(origin,{x:x*(rx+size*.62),y:y*(ry+size*.62)}))
    }else{
@@ -312,7 +394,14 @@ function measurePanel(e,info){
  labelControls(panel,e,'Maßzahl');
  if(info){
   const d=info.d;
-  act(panel,'Maßkette umklappen',()=>{flipChain(d);commit()});
+  if(d.v14){
+   act(panel,'Dieses Maß umklappen',()=>{
+    const geo=stations(d,pos);if(!geo)return;
+    const side=e.side||stationSide(d,geo,info.id,pos);
+    e.side=-side;reflectLabel(e,geo.v);commit()
+   });
+   act(panel,'Zwischenpunkte wählen',()=>selectStations(d))
+  }else act(panel,'Maßkette umklappen',()=>{flipChain(d);commit()});
   act(panel,'Maßkette bearbeiten',()=>dimensionDetail(d))
  }else{
   act(panel,'Maß umklappen',()=>{e.flip=!e.flip;reflectLabel(e,unit(pos(e.a),pos(e.b)));commit()});
@@ -322,7 +411,13 @@ function measurePanel(e,info){
 }
 function flipChain(d){
  d.flip=!d.flip;
- for(const obj of Object.values(d.labels||{}))reflectLabel(obj,unit(pos(d.a),pos(d.b)))
+ for(const [key,obj] of Object.entries(d.labels||{})){
+  if(d.v14){
+   const id=book().pts.find(p=>'pt_'+p.id===key)?.id;
+   if(id!=null)obj.side=-(obj.side||stationSide({...d,flip:!d.flip},stations(d,pos),id,pos))
+  }
+  reflectLabel(obj,unit(pos(d.a),pos(d.b)))
+ }
 }
 studioLabelStart=(w,type)=>{
  if(!['Auswahl','Maß'].includes(active)||!F.layers.drawing||workControl||preview?.moves?.size)return;
@@ -352,7 +447,7 @@ studioLabelStart=(w,type)=>{
  }};
 };
 function resetCaption(panel,owner){
- act(panel,'Textposition zurücksetzen',()=>{delete owner.labelOffset;if(owner.a)delete owner.shift;commit()});
+ act(panel,'Textposition zurücksetzen',()=>{delete owner.labelOffset;delete owner.side;if(owner.a)delete owner.shift;commit()});
 }
 let labelHits=[],coordMap=new Map();
 studioGrid=(c,k)=>{c.save();c.setTransform(DPR,0,0,DPR,0,0);c.fillStyle=fieldTheme('#d9dfe5','#373e47');let st=22;for(let x=S.view.ox%st;x<CW;x+=st)for(let y=S.view.oy%st;y<CH;y+=st)c.fillRect(x,y,1.3,1.3);c.restore()};
@@ -399,7 +494,7 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   if(e.foot?labelSide>0:(rot>Math.PI/2+.001||rot< -Math.PI/2-.001))rot+=Math.PI;
   const g=add(add(a,v,length/2+((e.shift||0)*sz)),n,labelSide*sz*1.55);
   const control=!print&&preview?.edge===e.id?preview.value:e.control;
-  if(e.hide!==true&&(print||length*k>35)){
+  if(!visibleChains(print).some(x=>x.v14&&((x.a===e.a&&x.b===e.b)||(x.b===e.a&&x.a===e.b))&&e.control==null)&&e.hide!==true&&(print||length*k>35)){
    caption(c,e,add(a,v,length/2),dif(g,add(a,v,length/2)),[['wall',nf(control??length/2,2),1]],sz,color,bg,print,rot)
   }
  }
@@ -411,6 +506,7 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   if((print?settings.names:F.layers.names)&& (print||k>2.2))caption(c,p,a,{x:-sz*(.95+String(p.name).length*.22),y:-sz*.84},[['name',[p.name,(print?settings.codes:F.layers.codes)?p.code:''].filter(Boolean).join(' · '),.85]],sz,col(p),bg,print)
  }
  paintLabels(d,get,sz);
+ if(!print&&dimDraft)stationMarkers(c,get,u);
  if(!print){
   if(assign&&target)stroke(c,pos(assign),fieldPoint(target),blue,2*u,[4*u,4*u]);
   const ps=chain.map(a=>a.p);if(pointer&&ps.length)ps.push(pointer);
@@ -565,7 +661,7 @@ function pointDetail(q,editLabel=false){
  act(p,'Messpunkt zuordnen',()=>{tool('Zuordnen');choose(q)});
  if(!q.ref)act(p,'Auf Karte versetzen',()=>{studioDismiss();active='Versetzen';assign=q.id;toolbar();requestRender()});
  if(q.ref)act(p,'Zuordnung lösen',()=>{delete q.ref;done()});
- act(p,'Punkt löschen',()=>{if(book().dimensions?.some(d=>[d.a,d.b].includes(q.id)))return msg('Zuerst die Maßkette entfernen.');if(book().edges.some(e=>[e.a,e.b].includes(q.id)))return msg('Zuerst verbundene Wände entfernen.');book().pts=book().pts.filter(a=>a!==q);done()},'danger')
+ act(p,'Punkt löschen',()=>{if(book().dimensions?.some(d=>[d.a,d.b].includes(q.id)||d.via?.includes(q.id)))return msg('Zuerst die Maßkette entfernen.');if(book().edges.some(e=>[e.a,e.b].includes(q.id)))return msg('Zuerst verbundene Wände entfernen.');book().pts=book().pts.filter(a=>a!==q);done()},'danger')
 }
 // Display filter only. Never remove source records or change the export.
 function ownMeasurements(){return MD.points.filter(a=>!a.gps&&!a.calculation&&(!a.jobRole||a.jobRole==="building"))}
