@@ -472,7 +472,7 @@ function measurementBrowser(pick=false,tab='mine'){
 }
 
 function allPoints(){
- let p=menu('Punkte');entry(p,'point','Meine Messpunkte',()=>measurementBrowser(),String(ownMeasurements().length));entry(p,'layers','Amtliche NAS-Punkte',()=>measurementBrowser(false,'nas'),String(nasPoints().length));cap(p,'Skizze');for(const q of book().pts)entry(p,'point',q.name,go(()=>pointDetail(q)),q.ref?'Zugeordnet':'Offen')
+ let p=menu('Punkte');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);entry(p,'point','Meine Messpunkte',()=>measurementBrowser(),String(ownMeasurements().length));entry(p,'layers','Amtliche NAS-Punkte',()=>measurementBrowser(false,'nas'),String(nasPoints().length));cap(p,'Skizze');for(const q of book().pts)entry(p,'point',q.name,go(()=>pointDetail(q)),q.ref?'Zugeordnet':'Offen')
 }
 function linkList(){
  refitSoon();let p=detail('Punkte zuordnen'),g=book().groups.find(g=>g.id===groupId),ps=g?g.ids.map(pos):book().pts,linked=ps.filter(a=>a.ref).length;
@@ -480,7 +480,7 @@ function linkList(){
  el(p,'small','',linked+' von '+ps.length+' zugeordnet');let bar=el(p,'progress');bar.max=ps.length||1;bar.value=linked;
  if(!ps.length)note(p,'Setze zuerst Punkte oder zeichne einen Umring.');
  for(let a of ps)entry(p,'point',a.originalName||a.name,()=>choose(a),findP(a.ref)?.name||'Offen');
- act(p,'Messpunkte laden',importMenu);act(p,'Fehlende Ecke berechnen',calculate);
+ act(p,'Messpunkte laden',importMenu);act(p,'Fehlende Ecke berechnen',calculate);act(p,'Bogenschlag',arcDialog);
 }
 function choose(q){
  assign=q.id;target=null;let p=detail('Ecke '+q.name);
@@ -534,7 +534,114 @@ function review(){
  for(let e of book().edges){let d=e.control-len(e),b=entry(p,'ruler',pos(e.a).name+' – '+pos(e.b).name,()=>wall(e),e.control==null?'Offen':nf(d*100,1)+' cm');if(e.control!=null&&Math.abs(d)>.04000001)b.lastChild.classList.add('warn')}
  if(!book().edges.length)note(p,'Noch keine Skizzenwände.');act(p,'Bestehende HWR-Wandmaße',workReview);act(p,'Berechnen',calculate)
 }
-function calculate(){const p=menu('Berechnen');entry(p,'right','Abszisse und Ordinate',()=>ortho(false));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
+function circleFix(a,b,rounds){
+ const dx=b.e-a.e,dy=b.n-a.n,d=Math.hypot(dx,dy);
+ if(!Number.isFinite(d)||d<1e-8)throw Error('Zwei unterschiedliche Mittelpunkte wählen.');
+ if(!rounds.length||rounds.some(r=>r.length!==2||r.some(v=>!Number.isFinite(v)||v<=0)))throw Error('Für jeden Durchgang beide Radien größer als 0 eingeben.');
+ const mean=i=>rounds.reduce((sum,r)=>sum+r[i],0)/rounds.length;
+ const ra=mean(0),rb=mean(1),sum=ra+rb,diff=Math.abs(ra-rb);
+ if(!Number.isFinite(sum)||sum>1e8)throw Error('Radien außerhalb des Kartenbereichs.');
+ const eps=Number.EPSILON*Math.max(1,sum,d)*32;
+ const result={ra,rb,d,points:[]};
+ if(d>sum+eps||d<diff-eps)return result;
+ const x=(d+(ra-rb)*sum/d)/2;
+ const h=Math.min(sum-d,d-diff)<=eps?0:Math.sqrt((sum-d)*(sum+d)*(d-diff)*(d+diff))/(2*d);
+ for(const side of h?[1,-1]:[0])result.points.push({e:a.e+(x*dx-side*h*dy)/d,n:a.n+(x*dy+side*h*dx)/d});
+ return result
+}
+function arcInput(value){
+ const t=value.trim().replace(',','.');
+ return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t)?Number(t):NaN
+}
+function arcPreview(parent,A,B,result,chosen,pick){
+ const canvas=el(parent,'canvas','arcPlot');canvas.width=700;canvas.height=320;
+ canvas.setAttribute('aria-label','Kreisschnitt mit Norden oben. A und B sind die Mittelpunkte.');
+ const ctx=canvas.getContext('2d');ctx.scale(2,2);
+ const {points,ra,rb}=result,all=[A,B,...points];
+ const es=all.map(q=>q.e),ns=all.map(q=>q.n),min=Math.min(...es),max=Math.max(...es),low=Math.min(...ns),high=Math.max(...ns);
+ const scale=Math.min(286/(max-min||1e-12),112/(high-low||1e-12));
+ const xy=q=>[175+(q.e-(min+max)/2)*scale,80-(q.n-(low+high)/2)*scale];
+ const ink=getComputedStyle(parent).color;
+ ctx.lineWidth=1.5;ctx.strokeStyle='#8292a8';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(...xy(A));ctx.lineTo(...xy(B));ctx.stroke();ctx.setLineDash([]);
+ for(const [q,r,col] of [[A,ra,'#3989ed'],[B,rb,'#13a38b']]){
+  ctx.beginPath();ctx.strokeStyle=col;ctx.arc(...xy(q),scale*r,0,Math.PI*2);ctx.stroke()
+ }
+ ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ for(const [q,t] of [[A,'A'],[B,'B']]){
+  const [x,y]=xy(q);ctx.fillStyle=ink;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();ctx.fillText(t,x,y+(y>=80?13:-13))
+ }
+ points.forEach((q,i)=>{
+  const [x,y]=xy(q);ctx.fillStyle=i===chosen?'#0868db':'#53637b';ctx.beginPath();ctx.arc(x,y,i===chosen?12:10,0,Math.PI*2);ctx.fill();ctx.fillStyle='white';ctx.fillText(String(i+1),x,y)
+ });
+ canvas.onclick=e=>{
+  const box=canvas.getBoundingClientRect(),x=(e.clientX-box.left)*350/box.width,y=(e.clientY-box.top)*160/box.height;
+  const dist=points.map(q=>{const [u,v]=xy(q);return Math.hypot(u-x,v-y)});
+  if(Math.min(...dist)<20)pick(dist.indexOf(Math.min(...dist)))
+ }
+}
+function arcDialog(){
+ const p=menu('Bogenschlag'),ps=getP().filter(q=>!q.gps&&Number.isFinite(q.e)&&Number.isFinite(q.n));
+ ps.sort((a,b)=>Number(pointVisible(b))-Number(pointVisible(a))||Number(!!a.nas)-Number(!!b.nas));
+ if(ps.length<2){note(p,'Zuerst zwei Punkte mit bekannten Koordinaten laden.');return}
+ const body=div(p,'arcForm'),base=div(body,'arcPair');
+ const options=ps.map((q,i)=>[i,[q.name,q.ref,q.setup,q.source].filter(Boolean).join(' · ')]);
+ const a=sel(base,'Mittelpunkt A',options,0),b=sel(base,'Mittelpunkt B',options,1);
+ const basis=div(body,'arcCaption'),rows=div(body),rounds=[];
+ const plus=btn(body,'plus','Messdurchgang hinzufügen',()=>addRound(true),'wide');
+ const summary=div(body,'arcSummary'),out=div(body);
+ const name=inp(body,'Neue Punktnummer','');
+ const save=act(body,'Punkt übernehmen',storePoint,'primary');
+ let chosen=-1,solution;
+ function addRound(focus){
+  const row=div(rows,'arcRound'),r={row};
+  r.a=inp(row,'Radius A (m)','',true);r.b=inp(row,'Radius B (m)','',true);
+  r.remove=btn(row,'','×',()=>{rounds.splice(rounds.indexOf(r),1);row.remove();relabel();reset()});
+  rounds.push(r);relabel();reset();if(focus)r.a.focus()
+ }
+ function relabel(){rounds.forEach((r,i)=>{
+  for(const k of ['a','b'])r[k].parentElement.firstChild.textContent=(i+1)+'. Radius '+k.toUpperCase()+' (m)';
+  r.remove.disabled=rounds.length===1;r.remove.setAttribute('aria-label','Durchgang '+(i+1)+' entfernen')
+ })}
+ function reset(){chosen=-1;render()}
+ function ready(){save.disabled=!solution?.points[chosen]||!name.value.trim()}
+ function render(){
+  out.replaceChildren();summary.replaceChildren();solution=null;ready();
+  const A=fieldGrid(fieldPoint(ps[a.value])),B=fieldGrid(fieldPoint(ps[b.value]));
+  basis.textContent='Basis A → B · '+nf(Math.hypot(B.e-A.e,B.n-A.n),3)+' m';
+  const values=rounds.map(r=>[arcInput(r.a.value),arcInput(r.b.value)]);
+  try{solution=circleFix(A,B,values)}catch(e){summary.textContent=e.message;return}
+  const {ra,rb,points}=solution;
+  summary.textContent='Mittel A '+nf(ra,3)+' m · B '+nf(rb,3)+' m';
+  if(!points.length){note(out,'Die Kreise schneiden sich nicht. Basis und Radien prüfen.');return}
+  if(points.length===1)chosen=0;
+  function pick(i){chosen=i;render()}
+  arcPreview(out,A,B,solution,chosen,pick);
+  el(out,'small','arcCaption','Norden oben · Seiten in Richtung A → B');
+  points.forEach((q,i)=>{
+   const label=points.length===1?'1 · Berührpunkt':i===0?'1 · Links':'2 · Rechts';
+   const button=btn(out,'',label,()=>pick(i),'wide arcChoice'+(chosen===i?' on':''));
+   button.setAttribute('aria-pressed',String(chosen===i));
+   el(button,'small','','E '+nf(q.e,3)+' · N '+nf(q.n,3))
+  });
+  ready()
+ }
+ function storePoint(){
+  render();if(save.disabled)return;
+  const t=name.value.trim(),r=solution;
+  if(MD.points.some(q=>String(q.name)===t)&&!confirm('Punktnummer bereits vorhanden. Als eigenen Punkt anlegen?'))return;
+  const centers=[ps[a.value],ps[b.value]];
+  const pt={id:nid(),name:t,...r.points[chosen],crs:25832,source:'Bogenschlag',kind:'Berechnet',
+   calculation:{method:'circleFix',ids:centers.map(q=>q.id),centers:centers.map(q=>({name:q.name,ref:q.ref,...fieldGrid(fieldPoint(q))})),
+    rounds:rounds.map(row=>[arcInput(row.a.value),arcInput(row.b.value)]),ra:r.ra,rb:r.rb,d:r.d,intersection:chosen+1,dir:r.points.length===1?'Berührpunkt':chosen===0?'Links':'Rechts'}};
+  if(!fieldPoint(pt))return msg('Außerhalb des Lagebereichs.');
+  pointView.ids=null;MD.points.push(pt);F.layers.points=true;fieldSyncLayers();mdList();shut();commit();
+  const matches=book().pts.filter(q=>!q.ref&&q.name===t);
+  if(matches.length===1){tool('Zuordnen');assign=matches[0].id;propose(pt)}else workDetail(pt)
+ }
+ a.onchange=b.onchange=reset;rows.oninput=reset;name.oninput=ready;addRound(false)
+}
+
+function calculate(){const p=menu('Berechnen');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);entry(p,'right','Abszisse und Ordinate',()=>ortho(false));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
 function ortho(rect){
  let p=menu(rect?'Vierte Ecke':'Orthogonalpunkt'),ps=getP().filter(a=>!a.gps&&pointVisible(a));if(ps.length<(rect?3:2)){note(p,'Zuerst genügend Messpunkte mit Lagebezug importieren.');return}
  let list=ps.map((a,i)=>[i,a.name+' · '+(a.code||a.source||'')]),a=sel(p,'Basisanfang A',list,0),b=sel(p,'Basisende B',list,1),c=rect?sel(p,'Folgeecke C',list,2):null;

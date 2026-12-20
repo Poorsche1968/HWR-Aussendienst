@@ -137,3 +137,14 @@ dialog.jobReview[open]{display:flex;flex-direction:column}
 .quickStatus{color:var(--muted);font-size:.94rem;margin:10px 0;overflow-wrap:anywhere}
 .quickStatus[role=alert]{color:var(--red)}
 @media(max-width:680px){#fxZoom button:nth-child(3){display:flex}}
+
+.arcPair,.arcRound{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;align-items:end}
+.arcRound{grid-template-columns:repeat(2,minmax(0,1fr)) 38px}
+.arcForm label{min-width:0;margin:6px 0}
+.arcRound button{margin-bottom:6px}
+.arcCaption{display:block;color:var(--muted);font-size:14px;padding:5px 0}
+.arcSummary{font-size:15px;margin-top:12px;padding:10px;background:var(--quiet);border-radius:12px;font-variant-numeric:tabular-nums}
+.arcPlot{display:block;width:100%;height:auto;margin-top:8px;background:var(--quiet);border-radius:12px;cursor:pointer}
+.fx .arcChoice{justify-content:space-between;flex-wrap:wrap;border:1px solid var(--border)}
+.fx .arcChoice.on{border-color:var(--active)}
+.arcChoice small{font-size:13px;font-variant-numeric:tabular-nums}

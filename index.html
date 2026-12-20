@@ -372,7 +372,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-<link rel="stylesheet" href="feld.css?v=7"></head>
+<link rel="stylesheet" href="feld.css?v=8"></head>
 <body>
 <div id="app">
   <header>
@@ -691,6 +691,7 @@ body:not(.field-legacy) #fieldEditActions{bottom:80px}
   <label><input id="fieldLayer_names" type="checkbox"> Punktnamen</label>
   <label><input id="fieldLayer_codes" type="checkbox"> Punktcodes</label>
   <label><input id="fieldLayer_drawing" type="checkbox"> HWR-Zeichnung</label>
+  <label><input id="nasFills" type="checkbox" checked> Schraffuren und Flächenfüllungen</label>
   <label>NAS-Stil <select id="nasStyle"><option value="farbe">Katasterfarben</option><option value="grau">Grau</option><option value="linien">Nur Konturen</option></select></label>
 <label><input type="checkbox" id="showQuality"> GST und VW auf der Karte</label><p id="fieldNasStatus"  role="status"></p>
   <div id="fieldNasSetup" hidden>
@@ -1136,8 +1137,8 @@ function drawMapLayer(c,forExport){
   const LW=mm=>mm/m;           // Blatt-mm -> Karten-Meter
   const L=MAP.layers,dark=!forExport&&F.mode&&fieldUi.dark;
   c.lineJoin='round'; c.lineCap='round';
-  if(L.nutzung&&MD.nasStyle!=="linien"){ c.lineWidth=LW(0.12); c.strokeStyle=dark?'#809e94':'#9aa7ad'; c.fillStyle=dark?'#28413d':'rgba(150,175,150,0.14)';
-    for(const f of MAP.byLayer.nutzung){ if(f.kind==='poly'){ c.fill(f.path); c.stroke(f.path);} else c.stroke(f.path); } }
+  if(L.nutzung){ c.lineWidth=LW(0.12); c.strokeStyle=dark?'#809e94':'#9aa7ad'; c.fillStyle=dark?'#28413d':'rgba(150,175,150,0.14)';
+    for(const f of MAP.byLayer.nutzung){ if(f.kind==='poly'&&MD.nasStyle!=='linien')c.fill(f.path); c.stroke(f.path); } }
   if(L.gebaeude){ c.fillStyle=dark?'#53605e':'rgba(120,120,125,0.45)'; c.strokeStyle=dark?'#b4c5c0':'#3a3a3e'; c.lineWidth=LW(0.25);
     for(const f of MAP.byLayer.gebaeude){ if(MD.nasStyle!=='grau')c.fillStyle=dark?'#835d56':'#edc3b9';if(f.kind==='poly'&&MD.nasStyle!=='linien') c.fill(f.path); c.stroke(f.path); } }
   if(L.flurstueck){ c.strokeStyle=dark?'#bed5cf':'#26303a'; c.lineWidth=LW(0.18);
@@ -4494,7 +4495,7 @@ function orderDraw(context,pixelsPerUnit){
       for(const point of rest)context.lineTo(point.x,point.y);
       context.closePath();
     }
-    if(fill){context.fillStyle=fill;context.fill('evenodd');}
+    if(fill&&MD.nasStyle!=='linien'){context.fillStyle=fill;context.fill('evenodd');}
     context.strokeStyle=color;context.lineWidth=2/pixelsPerUnit;
     context.setLineDash(dash.map(value=>value/pixelsPerUnit));context.stroke();
   }
@@ -6043,14 +6044,23 @@ function workInit(){
  });
  $('cv').addEventListener('pointerleave',()=>{workCursor=null;requestRender()});
  $('quickDash').onchange=e=>{rissSetWallDash(e.target.value);requestRender()};
- $('nasStyle').onchange=e=>{MD.nasStyle=e.target.value;requestRender()};
+ let lastFill='farbe';
+ $('nasFills').onchange=e=>{
+  if(!e.target.checked)lastFill=MD.nasStyle==='grau'?'grau':'farbe';
+  MD.nasStyle=e.target.checked?lastFill:'linien';
+  $('nasStyle').value=MD.nasStyle;pushHist();requestRender()
+ };
+ $('nasStyle').onchange=e=>{
+  if(MD.nasStyle!=='linien')lastFill=MD.nasStyle||'farbe';
+  MD.nasStyle=e.target.value;$('nasFills').checked=MD.nasStyle!=='linien';pushHist();requestRender()
+ };
  $('showQuality').onchange=e=>{MD.quality=e.target.checked;requestRender()};
 }
 function workPaint(){
  $('welcome').hidden=!!(workBlank||MAP.loaded||MD.points.length||F.order||S.objects.length||S.tool!=='hand'||document.body.classList.contains('toolsOpen'));
  const key=S.tool==='riss-line'?'Linie':S.tool==='riss-ring'?'Umring':workControl?'Kontrolle':S.tool==='hand'?'Karte':'';
  for(const b of $('quick').children)b.classList.toggle('active',b.textContent===key);
- $('nasStyle').value=MD.nasStyle||'farbe';$('showQuality').checked=!!MD.quality;
+ $('nasFills').checked=MD.nasStyle!=='linien';$('nasStyle').value=MD.nasStyle||'farbe';$('showQuality').checked=!!MD.quality;
  if(pointView.nas&&!F.rissView&&F.layers.nas&&MAP.layers.punkte&&fieldNasCode()){
   ctx.save();ctx.font='600 12px system-ui';ctx.textAlign='left';ctx.textBaseline='middle';
   const occupied=new Map();
@@ -6116,7 +6126,14 @@ function workList(items=workPoints()){
 function workDetail(p){
  openWork(p.name);pair('Quelle',p.source);pair('Datenerhebung',p.dh);
  if(p.observations?.length){pair('Einzelmessungen',String(p.observations.length));for(const a of p.observations)pair(a.set,nf(a.e,3)+' / '+nf(a.n,3));if(p.gps)pair('Zeitabstand',p.interval+' min')}
- if(p.calculation){pair('Abszisse',nf(p.calculation.x,3));pair('Ordinate',nf(p.calculation.y,3));pair('Seite',p.calculation.dir)}
+ if(p.calculation?.method==='circleFix'){
+  const r=p.calculation;
+  pair('Mittelpunkt A / B',r.centers.map(c=>c.name+(c.ref?' ('+c.ref+')':'')).join(' / '));
+  pair('Basis',nf(r.d,3)+' m');
+  r.rounds.forEach(([a,b],i)=>pair('Durchgang '+(i+1)+' · A / B',nf(a,3)+' / '+nf(b,3)+' m'));
+  pair('Mittel A / B',nf(r.ra,3)+' / '+nf(r.rb,3)+' m');
+  pair('Schnittpunkt',r.intersection+' · '+r.dir);
+ }else if(p.calculation){pair('Abszisse',nf(p.calculation.x,3));pair('Ordinate',nf(p.calculation.y,3));pair('Seite',p.calculation.dir)}
  pair('Punktart',p.kind);pair('Signatur',p.sig);pair('Marke',p.mark);
  pair('Genauigkeitsstufe',p.gst);pair('Vertrauenswürdigkeit',[p.vw,workTrust[p.vw]].filter(Boolean).join(' · '));
  pair('Koordinatenstatus',p.status);pair('Bezug',p.crs?'EPSG '+p.crs:'offen');
@@ -6212,7 +6229,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=7"></script><script>
+</script><script src="feld.js?v=8"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();
