@@ -1,8 +1,8 @@
 'use strict';
 // Nur die Programmdateien bleiben im Browsercache. Der LGLN-Dienst wird
 // nie durch diesen Worker abgefangen. Projekte speichert die App als Datei.
-const cacheName='hwr-rissansicht-shell-v17';
-const shell=['./feld.js','./feld.css','./vendor/pdf.min.mjs','./vendor/pdf.worker.min.mjs','./index.html','./vendor/proj4.js','./vendor/jspdf.umd.min.js'];
+const cacheName='hwr-rissansicht-shell-v18';
+const shell=['./feld.js?v=7','./feld.css?v=7','./vendor/pdf.min.mjs','./vendor/pdf.worker.min.mjs','./index.html','./vendor/proj4.js','./vendor/jspdf.umd.min.js'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)));
 });
@@ -12,8 +12,8 @@ self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;
   const relative=url.pathname.slice(scope.pathname.length);
   if(event.request.mode==='navigate'&&(!relative||relative==='index.html')){
-    event.respondWith(fetch(event.request).catch(()=>caches.match('./index.html')));
-  }else if(shell.includes('./'+relative)){
-    event.respondWith(fetch(event.request).catch(()=>caches.match('./'+relative)));
+    event.respondWith(fetch(event.request).catch(()=>caches.open(cacheName).then(cache=>cache.match('./index.html'))));
+  }else if(shell.includes('./'+relative+url.search)){
+    event.respondWith(fetch(event.request).catch(()=>caches.open(cacheName).then(cache=>cache.match('./'+relative+url.search))));
   }
 });
