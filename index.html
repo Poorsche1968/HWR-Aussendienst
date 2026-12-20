@@ -5015,6 +5015,7 @@ function fieldPaint(){
   ctx.save();
   const k=K();
   ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);
+  if(typeof studioMeasurements!=='function')return;
   if(F.rissView)studioGrid(ctx,k);
   if(!F.rissView&&F.layers.online){
     ctx.save();ctx.globalAlpha=fieldTheme(1,.70);
@@ -6331,7 +6332,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=12"></script><script>
+</script><script src="feld.js?v=13"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();

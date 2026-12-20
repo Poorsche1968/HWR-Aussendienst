@@ -181,12 +181,8 @@ function drawDimensions(c,get,sz,print,black,red,bg){
    lane=t-prev<sz*2.7?lane+1:0;prev=t;
    const dest=add(tick,n,out*sz*(1.15+1.55*lane));
    const str=nf(t/2,2);
-   c.save();c.translate(dest.x,dest.y);c.rotate(rot);c.fillStyle=bg;c.fillRect(-sz*str.length*.28,-sz*.54,sz*str.length*.56,sz*1.35);c.restore();
-   textAt(c,dest,str,sz*.91,color,bg,rot);
-   if(id===d.b)for(const y of [.51,.69]){
-    let mid=add(dest,n,-out*sz*y),half=sz*.26*str.length;
-    stroke(c,add(mid,v,-half),add(mid,v,half),color,sz*.065)
-   }
+   const obj=(d.labels??={})['pt_'+id]??={};
+   caption(c,obj,add(a,v,t),dif(dest,add(a,v,t)),[['chain',str,.91]],sz,color,bg,print,rot,{d,id,last:id===d.b});
    if(!print)dimHits.push({d,a:dest,v,length:0});
   }
  }
@@ -201,7 +197,7 @@ function dimensionDetail(d){
  else note(p,'Start und Ende liegen zusammen. Punkte prüfen.');
  el(p,'small','','Laufende Maße aus der Skizze. Zwischenpunkte auf der Geraden werden automatisch berücksichtigt.');
  const gap=inp(p,'Abstand zur Linie',d.gap||3);gap.type='range';gap.min=1.8;gap.max=8;gap.step=.1;gap.oninput=()=>{d.gap=+gap.value;requestRender()};gap.onchange=commit;
- act(p,'Seite wechseln',()=>{d.flip=!d.flip;commit()});
+ act(p,'Seite wechseln',()=>{flipChain(d);commit()});
  act(p,'Richtung umkehren',()=>{[d.a,d.b]=[d.b,d.a];d.flip=!d.flip;commit();dimensionDetail(d)});
  act(p,'Maßkette entfernen',()=>{book().dimensions=book().dimensions.filter(x=>x!==d);done()},'danger');
 }
@@ -216,32 +212,129 @@ function dimensionTap(w){
  dimStart=null;assign=null;active='Auswahl';toolbar();dimensionDetail(d);requestRender()
 }
 
-let captions=[];
-function caption(c,owner,origin,fallback,lines,size,color,bg,print){
- let offset=owner.labelOffset||fallback;
+// Labels are laid out separately for the display and the printed sheet.
+let captions=[],pendingLabels=[];
+function caption(c,owner,origin,fallback,lines,size,color,bg,print,base=0,chainInfo=null){
+ let offset=owner.labelOffset||fallback,manual=!!owner.labelOffset;
  if(!print)for(const rec of pointers.values()){
-  if(!rec.suppressed&&rec.label?.owner===owner&&rec.label.offset)offset=rec.label.offset;
+  if(!rec.suppressed&&rec.label?.owner===owner&&rec.label.offset){offset=rec.label.offset;manual=true}
  }
- const center=add(origin,offset);
- lines.forEach(([key,value,factor],i)=>{
-  const at=add(center,{x:0,y:(i-(lines.length-1)/2)*size*1.35}),font=size*factor;
-  textAt(c,at,value,font,color,bg);
-  if(!print){
-   c.save();c.font='500 20px -apple-system,Inter,Arial,sans-serif';
-   const half=c.measureText(value).width*font/40;c.restore();
-   captions.push({owner,key,at,offset,half,h:font*.55});
-  }
+ if(!lines.length)return;
+ const key=lines[0][0],rot=base+(owner.labelAngle||0)*Math.PI/180;
+ const v={x:Math.cos(rot),y:Math.sin(rot)},n=normal(v);
+ const step=size*(owner.labelScale||1);
+ c.save();c.font='500 20px -apple-system,Inter,Arial,sans-serif';
+ const rows=lines.map(([key,value,factor],i)=>{
+  const font=step*factor;
+  return {key,value,font,half:c.measureText(value).width*font/40,dy:(i-(lines.length-1)/2)*step*1.35}
  });
+ c.restore();
+ const w=Math.max(...rows.map(r=>r.half))+size*.13,h=step*.675*rows.length;
+ const rx=Math.abs(v.x)*w+Math.abs(v.y)*h,ry=Math.abs(v.y)*w+Math.abs(v.x)*h;
+ const fixed=manual||key==='text';
+ pendingLabels.push({priority:fixed?0:chainInfo?1:key==='wall'?2:owner.ids?3:key==='use'?4:5,draw(place){
+  let center=add(origin,offset);
+  const variants=[center];
+  if(!fixed){
+   if(!owner.ids&&key==='name'){
+    for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1],[-1,0],[1,0],[0,-1],[0,1]])
+     variants.push(add(origin,{x:x*(rx+size*.62),y:y*(ry+size*.62)}))
+   }else{
+    for(const t of [1,-1,2,-2])variants.push(add(center,v,t*step*1.3));
+    for(const t of [1,-1,2,-2])variants.push(add(center,n,t*step*1.45))
+   }
+  }
+  center=place(variants,rx,ry,key==='name'&&!owner.ids?owner:null);
+  if(!print&&key==='wall')labelHits.push({g:center,e:owner});
+  for(const row of rows){
+   const at=add(center,n,row.dy);
+   textAt(c,at,row.value,row.font,color,bg,rot);
+   if(chainInfo?.last)for(const y of [.57,.76]){
+    const mid=add(at,n,step*y);
+    stroke(c,add(mid,v,-row.half),add(mid,v,row.half),color,step*.065)
+   }
+   if(!print)captions.push({owner,key:row.key,at,offset:dif(center,origin),half:row.half,h:row.font*.55,v,n,chainInfo})
+  }
+ }})
+}
+function paintLabels(d,get,sz){
+ const bins=new Map(),cell=sz*5;
+ const walls=new Map();
+ for(const edge of d.edges){
+  for(const [a,b] of [[edge.a,edge.b],[edge.b,edge.a]]){
+   if(!get(a)||!get(b))continue;
+   if(!walls.has(a))walls.set(a,[]);
+   walls.get(a).push(dif(get(b),get(a)))
+  }
+ }
+ function place(options,w,h,corner){
+  let best=Infinity,chosen;
+  for(const p of options){
+   const box={x:p.x,y:p.y,w,h},keys=[],seen=new Set();let cost=0;
+   const ix=Math.floor(p.x/cell),iy=Math.floor(p.y/cell);
+   const dx=Math.min(40,Math.ceil(w/cell)),dy=Math.min(40,Math.ceil(h/cell));
+   for(let i=-dx;i<=dx;i++)for(let j=-dy;j<=dy;j++){
+    const key=(ix+i)+','+(iy+j);keys.push(key);
+    for(const q of bins.get(key)||[]){
+     if(seen.has(q))continue;seen.add(q);
+     cost+=Math.max(0,Math.min(w+q.w-Math.abs(q.x-p.x),2*w,2*q.w))*Math.max(0,Math.min(h+q.h-Math.abs(q.y-p.y),2*h,2*q.h))
+    }
+   }
+   if(corner)for(const dir of walls.get(corner.id)||[]){
+    const q=dif(p,corner),t=Math.max(0,Math.min(1,dot(q,dir)/(dot(dir,dir)||1)));
+    if(Math.abs(q.x-dir.x*t)<w&&Math.abs(q.y-dir.y*t)<h)cost+=sz*sz
+   }
+   if(cost<best){best=cost;chosen={p,box,keys}}
+   if(!cost)break
+  }
+  for(const key of chosen.keys){if(!bins.has(key))bins.set(key,[]);bins.get(key).push(chosen.box)}
+  return chosen.p
+ }
+ for(const p of d.pts)place([get(p.id)],sz*.5,sz*.5);
+ for(const l of pendingLabels.sort((a,b)=>a.priority-b.priority))l.draw(place);
+ pendingLabels=[]
+}
+function labelControls(panel,obj,title='Schrift',save=commit){
+ const line=div(panel,'fl');
+ const size=sel(line,title+' (%)',[60,75,85,100,115,125,150,175,200].map(x=>[String(x),x+' %']),Math.round((obj.labelScale||1)*100));
+ const angle=inp(line,'Drehung (°)',obj.labelAngle||0,true);
+ for(const field of [size,angle]){field.parentNode.style.flex='1';field.parentNode.style.minWidth='0'}
+ const apply=()=>{obj.labelScale=+size.value/100;const a=Number(angle.value.replace(',','.'));if(Number.isFinite(a))obj.labelAngle=a%360;requestRender()};
+ size.onchange=()=>{apply();save()};angle.oninput=apply;angle.onchange=()=>{apply();save()};
+ const row=div(panel,'fl');row.style.gap='4px';
+ for(const deg of [-90,90,180])act(row,(deg>0?'+':'')+deg+'°',()=>{angle.value=((obj.labelAngle||0)+deg)%360;apply();save()}).style.padding='6px';
+}
+function reflectLabel(obj,v){
+ if(obj.labelOffset){const n=normal(v);obj.labelOffset=add(obj.labelOffset,n,-2*dot(obj.labelOffset,n))}
+}
+function measurePanel(e,info){
+ const panel=detail(info?'Maßkette · '+pos(info.id).name:'Wandmaß '+pos(e.a).name+' – '+pos(e.b).name);
+ labelControls(panel,e,'Maßzahl');
+ if(info){
+  const d=info.d;
+  act(panel,'Maßkette umklappen',()=>{flipChain(d);commit()});
+  act(panel,'Maßkette bearbeiten',()=>dimensionDetail(d))
+ }else{
+  act(panel,'Maß umklappen',()=>{e.flip=!e.flip;reflectLabel(e,unit(pos(e.a),pos(e.b)));commit()});
+  act(panel,'Wandmaß bearbeiten',()=>wall(e),'primary')
+ }
+ resetCaption(panel,e)
+}
+function flipChain(d){
+ d.flip=!d.flip;
+ for(const obj of Object.values(d.labels||{}))reflectLabel(obj,unit(pos(d.a),pos(d.b)))
 }
 studioLabelStart=(w,type)=>{
- if(active!=='Auswahl'||!F.layers.drawing||workControl||preview?.moves)return;
+ if(!['Auswahl','Maß'].includes(active)||!F.layers.drawing||workControl||preview?.moves?.size)return;
  const k=K();
- if(nearest(w,book().pts,8))return;
+ const overPoint=nearest(w,book().pts,8);
  let hit,best=Infinity;
  for(const item of captions){
-  const x=Math.abs(w.x-item.at.x),y=Math.abs(w.y-item.at.y);
+  if(active==='Maß'&&!['chain','wall'].includes(item.key))continue;
+  const delta=dif(w,item.at),x=Math.abs(dot(delta,item.v)),y=Math.abs(dot(delta,item.n));
   const gap=Math.hypot(Math.max(0,x-item.half),Math.max(0,y-item.h))*k;
   const score=gap+near(w,item.at)*k*.001;
+  if(overPoint&&gap>0)continue;
   if(gap<=(type==='touch'?7:3)&&score<best){best=score;hit=item}
  }
  if(!hit)return;
@@ -252,13 +345,14 @@ studioLabelStart=(w,type)=>{
  },end(q){
   this.move(q);
   if(this.offset){owner.labelOffset=this.offset;commit();return}
-  if(key==='text')editText(owner);
+  if(key==='wall'||key==='chain')measurePanel(owner,hit.chainInfo);
+  else if(key==='text')editText(owner);
   else if(key==='use')building(book().groups.find(g=>g.usage===owner),'usage');
   else if(owner.ids)building(owner,key);else pointDetail(owner,true)
  }};
 };
 function resetCaption(panel,owner){
- act(panel,'Textposition zurücksetzen',()=>{if(owner.labelOffset){delete owner.labelOffset;commit()}});
+ act(panel,'Textposition zurücksetzen',()=>{delete owner.labelOffset;if(owner.a)delete owner.shift;commit()});
 }
 let labelHits=[],coordMap=new Map();
 studioGrid=(c,k)=>{c.save();c.setTransform(DPR,0,0,DPR,0,0);c.fillStyle=fieldTheme('#d9dfe5','#373e47');let st=22;for(let x=S.view.ox%st;x<CW;x+=st)for(let y=S.view.oy%st;y<CH;y+=st)c.fillRect(x,y,1.3,1.3);c.restore()};
@@ -283,7 +377,7 @@ studioMeasurements=(c,k)=>{
 studioRender=(c,k,print=false,settings=F.print)=>{
  let d=book(),u=print?(settings.style||1)/k:1/k,sz=print?2.7*u:14*u,bg=print?'white':fieldTheme('#fff','#191c21'),black=print?'#111':fieldTheme('#181a1f','#f4f4f6'),red=print?'#cf2128':fieldTheme('#d62c30','#ff6969'),blue=fieldTheme('#0668ed','#68acff'),col=x=>x.old?black:red;
  const index=new Map(d.pts.map(q=>[q.id,q]));const get=id=>!print&&preview?.moves?.get(id)||index.get(id);
- if(!print){labelHits=[];captions=[]}
+ pendingLabels=[];if(!print){labelHits=[];captions=[]}
  c.save();
  const signs=new Map();
  for(const g of d.groups){
@@ -293,7 +387,7 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   let center=ps.reduce((s,p)=>add(s,p,1/ps.length),{x:0,y:0});
   const lines=['num','name','code'].filter(key=>g[key]).map((key,i)=>[key,g[key],i===0?1.12:.9]);
   if(print||k>3)caption(c,g,center,{x:0,y:0},lines,sz,col(g),bg,print);
-  if(g.usage?.text&&(print||k>3))caption(c,g.usage,center,add(g.labelOffset||{x:0,y:0},{x:0,y:(lines.length+1)*sz*.675}),[['use',g.usage.text,1]],sz,col(g),bg,print);
+  if(g.usage?.text&&(print||k>3))caption(c,g.usage,center,add(g.labelOffset||{x:0,y:0},{x:0,y:(lines.length*(g.labelScale||1)+(g.usage.labelScale||1))*sz*.675}),[['use',g.usage.text,1]],sz,col(g),bg,print);
  }
  for(const e of d.edges){
   const a=get(e.a),b=get(e.b);if(!a||!b)continue;
@@ -306,7 +400,7 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   const g=add(add(a,v,length/2+((e.shift||0)*sz)),n,labelSide*sz*1.55);
   const control=!print&&preview?.edge===e.id?preview.value:e.control;
   if(e.hide!==true&&(print||length*k>35)){
-   textAt(c,g,nf(control??length/2,2),sz,color,bg,rot);if(!print)labelHits.push({g,e})
+   caption(c,e,add(a,v,length/2),dif(g,add(a,v,length/2)),[['wall',nf(control??length/2,2),1]],sz,color,bg,print,rot)
   }
  }
  drawDimensions(c,get,sz,print,black,red,bg);
@@ -316,6 +410,7 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   if(!print&&assign===p.id)mark(c,a,13*u,'transparent',blue,2*u);
   if((print?settings.names:F.layers.names)&& (print||k>2.2))caption(c,p,a,{x:-sz*(.95+String(p.name).length*.22),y:-sz*.84},[['name',[p.name,(print?settings.codes:F.layers.codes)?p.code:''].filter(Boolean).join(' · '),.85]],sz,col(p),bg,print)
  }
+ paintLabels(d,get,sz);
  if(!print){
   if(assign&&target)stroke(c,pos(assign),fieldPoint(target),blue,2*u,[4*u,4*u]);
   const ps=chain.map(a=>a.p);if(pointer&&ps.length)ps.push(pointer);
@@ -365,6 +460,7 @@ function editText(item,fresh=false){
   done()
  },'primary');
  input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();save.click()}};
+ labelControls(panel,item,undefined,fresh?()=>{}:commit);
  if(!fresh)act(panel,'Text löschen',()=>{book().texts=book().texts.filter(t=>t!==item);done()},'danger');
  input.focus();input.select()
 }
@@ -436,8 +532,8 @@ function wall(e){
  extra.append(how.parentNode,anchor.parentNode,style.parentNode);
  if(!mob())extra.open=true;
  value.onfocus=()=>value.select();value.oninput=how.onchange=anchor.onchange=update;update();
- act(p,'Maß auf andere Seite',()=>{e.flip=!e.flip;commit()});
- let shift=inp(p,'Text entlang der Wand verschieben',e.shift||0);shift.type='range';shift.min=-5;shift.max=5;shift.step=.1;shift.oninput=()=>{e.shift=+shift.value;requestRender()};shift.onchange=commit;
+ act(p,'Maß auf andere Seite',()=>{e.flip=!e.flip;reflectLabel(e,v);commit()});
+ let shift=inp(p,'Text entlang der Wand verschieben',e.shift||0);shift.type='range';shift.min=-5;shift.max=5;shift.step=.1;shift.oninput=()=>{delete e.labelOffset;e.shift=+shift.value;requestRender()};shift.onchange=commit;
  act(p,e.old?'Als Neubestand':'Als Altbestand',()=>{e.old=!e.old;done()});
  if(e.control!=null)act(p,'Kontrollmaß entfernen',()=>{delete e.control;done()});
  act(p,'Wand entfernen',()=>{if(confirm('Wand und zugehörigen Gebäudeumring lösen? Übrige Linien bleiben erhalten.')){book().groups=book().groups.filter(g=>!g.walls.includes(e.id));book().edges=book().edges.filter(o=>o!==e);done()}},'danger');while(extra.nextSibling)extra.append(extra.nextSibling);
@@ -450,7 +546,8 @@ function building(g,key){
  usage.placeholder='z. B. Wohnhaus oder Garage';
  let roof=act(p,'Überdachung · gestrichelt',()=>{name.value='Überdachung';code.value='BWF 1610';roof.dataset.dash='dash';roof.textContent='Gestrichelt beim Übernehmen'});
  act(p,'Übernehmen',()=>{g.name=name.value.trim()||'Gebäude';if(usage.value.trim())(g.usage??={}).text=usage.value.trim();else delete g.usage;g.num=num.value;g.code=code.value;g.old=state.value==='Alt';for(const id of g.walls){let e=side(id);e.old=g.old;if(roof.dataset.dash)e.dash='dash'}for(const id of g.ids)if(!book().groups.some(a=>a!==g&&a.ids.includes(id)))pos(id).old=g.old;done()},'primary');
- resetCaption(p,g);
+ labelControls(p,g,'Gebäudetext');resetCaption(p,g);
+ if(g.usage)labelControls(p,g.usage,'Nutzung');
  if(g.usage)act(p,'Nutzung zurück unter die Bezeichnung',()=>{delete g.usage.labelOffset;commit()});
  if(key){const input={name,num,code,usage}[key];input.focus();input.select()}
  cap(p,'Seiten');for(let id of g.walls){let e=side(id);entry(p,'ruler',pos(e.a).name+' – '+pos(e.b).name,()=>wall(e),m(e.control??len(e)))}
@@ -463,7 +560,7 @@ function pointDetail(q,editLabel=false){
  let src=findP(q.ref);
  data(p,'Position',src?.name||'Skizze');if(src){data(p,'Herkunft',src.source);data(p,'DH / VW',[src.dh,src.vw].map(s=>s||'–').join(' / '))}
  act(p,'Übernehmen',()=>{q.name=t.value.trim()||q.name;q.code=c.value;done()},'primary');
- resetCaption(p,q);
+ labelControls(p,q,'Punktnummer');resetCaption(p,q);
  if(editLabel){t.focus();t.select()}
  act(p,'Messpunkt zuordnen',()=>{tool('Zuordnen');choose(q)});
  if(!q.ref)act(p,'Auf Karte versetzen',()=>{studioDismiss();active='Versetzen';assign=q.id;toolbar();requestRender()});
