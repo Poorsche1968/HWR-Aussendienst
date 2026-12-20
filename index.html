@@ -5583,7 +5583,7 @@ async function fieldPrintExport(kind){
     const name='HWR-Aussendienst_1-'+p.scale+'_'+stamp();
     if(kind==='pdf'){
       let background=null;
-      if(image||p.nas&&fieldNasCode()||p.drawing&&MD.sketch?.pts?.length){
+      if(image||p.nas&&fieldNasCode()||p.drawing&&(MD.sketch?.pts?.length||MD.sketch?.texts?.length)){
         fieldPrintCanvas(c,g,p,image,false);
         background=canvas.toDataURL('image/png');
       }
@@ -6331,7 +6331,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=11"></script><script>
+</script><script src="feld.js?v=12"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();
