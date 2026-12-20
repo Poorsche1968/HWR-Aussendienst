@@ -372,7 +372,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-<link rel="stylesheet" href="feld.css?v=15"></head>
+<link rel="stylesheet" href="feld.css?v=17"></head>
 <body>
 <div id="app">
   <header>
@@ -1446,6 +1446,19 @@ function evPt(e){
 }
 function evWorld(e){ const p=evPt(e); return s2w(p.x,p.y); }
 
+// Take over gestures on the drawing surface only. Panels retain native scrolling.
+function directInput(e){return F.mode&&(e.pointerType==='touch'||e.pointerType==='pen')}
+function clearDirectInput(){
+ if(!F.mode||(!F.drag&&![...pointers.values()].some(r=>r.direct)))return;
+ pointers.clear();gesture=null;penActive=false;F.drag=null;F.draft=null;
+ if(F.fieldStateBackup){S.objects=F.fieldStateBackup;F.fieldStateBackup=null}
+ abortDraft()
+}
+window.addEventListener('blur',clearDirectInput);
+window.addEventListener('pagehide',clearDirectInput);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearDirectInput()});
+for(const event of ['gesturestart','gesturechange','gestureend','touchmove'])
+ cv.addEventListener(event,e=>{if(F.mode&&e.cancelable)e.preventDefault()},{passive:false});
 cv.addEventListener('pointerdown',onDown,{passive:false});
 cv.addEventListener('pointermove',onMove,{passive:false});
 cv.addEventListener('pointerup',onUp,{passive:false});
@@ -1479,18 +1492,25 @@ function countTouch(){ let n=0; for(const r of pointers.values()) if(r.type==='t
 function hasPen(){ for(const r of pointers.values()) if(r.type==='pen') return true; return false; }
 function prunePointers(now,selfId){
   for(const [id,r] of pointers){
-    if(id===selfId || now-r.t>900) pointers.delete(id);   // verwaiste Einträge verwerfen
+    if(id===selfId || (!r.direct&&now-r.t>900)) pointers.delete(id);   // verwaiste Einträge verwerfen
   }
   if(penActive && !hasPen()) penActive=false;
 }
 
 function onDown(e){
   try{
-    if(F.mode&&S.tool==='plotbox'&&e.pointerType!=='touch'&&fieldBoxStart(evWorld(e),e))return;
+    const direct=directInput(e);
+    if(direct){
+      if(e.cancelable)e.preventDefault();
+      if(e.pointerType==='touch'&&(penActive||F.drag?.pen))return;
+      if(e.pointerType==='pen'&&countTouch())clearDirectInput();
+      if(e.pointerType==='touch'&&e.isPrimary&&countTouch()&&[...pointers.keys()].every(id=>!cv.hasPointerCapture?.(id)))clearDirectInput()
+    }
+    if(F.mode&&S.tool==='plotbox'&&e.pointerType!=='touch'&&fieldBoxStart(evWorld(e),e)){if(F.drag)F.drag.pen=e.pointerType==='pen';return}
     if(F.mode&&S.tool==='plotbox'&&e.pointerType==='touch'){
       if(F.drag&&F.drag.id!==e.pointerId){
         const id=F.drag.id;
-        pointers.set(id,{t:performance.now(),p:w2s(F.drag.start.x,F.drag.start.y),type:'touch',suppressed:true});
+        pointers.set(id,{t:performance.now(),p:w2s(F.drag.start.x,F.drag.start.y),type:'touch',direct:true,suppressed:true});
         F.drag=null;F.draft=null;
       }else if(!countTouch()&&fieldBoxStart(evWorld(e),e))return;
     }
@@ -1501,7 +1521,8 @@ function onDown(e){
       if(gesture&&gesture.pinch) gesture=null;
     }
     try{ cv.setPointerCapture(e.pointerId); }catch(_){}
-    pointers.set(e.pointerId,{start:now,t:now,p:evPt(e),moved:0,type:e.pointerType});
+    const down=evPt(e);
+    pointers.set(e.pointerId,{start:now,t:now,p:down,down,direct,slop:e.pointerType==='touch'?10:5,moved:0,type:e.pointerType});
     if(e.pointerType==='pen') penActive=true;
     if(S.editing) commitText();
 
@@ -1519,7 +1540,7 @@ function onDown(e){
       gesture={pan:true,last:evPt(e)};
       return;
     }
-    if(F.mode&&S.tool==='hand'&&e.button===0){
+    if(F.mode&&S.tool==='hand'&&(direct||e.button===0)){
       const label=studioLabelStart(evWorld(e),e.pointerType);
       if(label){pointers.get(e.pointerId).label=label;gesture=null;return}
     }
@@ -1541,8 +1562,18 @@ function onMove(e){
   try{
     if(F.mode&&fieldBoxMove(evWorld(e),e))return;
     const rec=pointers.get(e.pointerId);
-    if(rec){ const p=evPt(e); rec.moved+=Math.hypot(p.x-rec.p.x,p.y-rec.p.y); rec.p=p; rec.t=performance.now(); }
+    if(!rec&&directInput(e))return;
+    if(rec){
+      const p=evPt(e);
+      if(rec.direct&&rec.down){
+        if(e.cancelable)e.preventDefault();
+        rec.moved=Math.max(rec.moved,Math.hypot(p.x-rec.down.x,p.y-rec.down.y))
+      }else rec.moved+=Math.hypot(p.x-rec.p.x,p.y-rec.p.y);
+      rec.p=p;rec.t=performance.now()
+    }
     if(gesture&&gesture.pinch&&countTouch()>=2){ doGesture(); return; }
+    if(rec?.direct&&rec.suppressed)return;
+    if(rec?.direct&&rec.moved<rec.slop&&(rec.label||gesture?.pan))return;
     if(rec?.label&&!rec.suppressed){rec.label.move(evWorld(e));return}
     if(gesture&&gesture.pan){ if(!rec||rec.riss&&rec.moved<5)return; const p=evPt(e); S.view.ox+=p.x-gesture.last.x; S.view.oy+=p.y-gesture.last.y; gesture.last=p; status(); requestRender(); return; }
     const w=evWorld(e);
@@ -1550,7 +1581,7 @@ function onMove(e){
     if(!rec) return;
     if(penActive && e.pointerType!=='pen'||rec.suppressed) return;
     if(rec.pending){
-      if(rec.moved<5||S.tool==='text'||S.tool==='info')return;
+      if(rec.moved<(rec.direct&&S.tool!=='pen'?rec.slop:5)||S.tool==='text'||S.tool==='info')return;
       rec.pending=false;
       F.fieldStateBackup=structuredClone(S.objects);
       startTool(rec.begin,e);
@@ -1564,10 +1595,16 @@ function onUp(e){
   try{
     if(F.mode&&fieldBoxEnd(evWorld(e),e,false))return;
     const rec=pointers.get(e.pointerId);
+    if(!rec)return;
+    if(rec.direct&&rec.down){
+      const end=evPt(e);rec.moved=Math.max(rec.moved,Math.hypot(end.x-rec.down.x,end.y-rec.down.y));
+      if(e.cancelable)e.preventDefault()
+    }
     pointers.delete(e.pointerId);
     try{ cv.releasePointerCapture(e.pointerId); }catch(_){}
     if(e.pointerType==='pen') penActive=hasPen();
     if(gesture&&gesture.pinch){
+      if(rec.direct&&countTouch()>=2){startGesture();return}
       if(countTouch()<2){
         // Zwei-Finger-Tipp => Undo
         if(!F.mode&&gesture.tapCandidate && performance.now()-gesture.t0<280 && gesture.maxMove<12){ undo(); toast('Rückgängig','info',1200); }
@@ -1575,11 +1612,14 @@ function onUp(e){
       }
       return;
     }
-    if(rec?.label&&!rec.suppressed){rec.label.end(evWorld(e));return}
+    if(rec.suppressed)return;
+    const tapped=rec.moved<(rec.direct?rec.slop:5);
+    const tapWorld=()=>rec.direct&&tapped?s2w(rec.down.x,rec.down.y):evWorld(e);
+    if(rec.label){rec.label.end(tapWorld());return}
     if(gesture&&gesture.pan){
       gesture=null;
-      if(rec?.riss&&rec.moved<5&&rissActive())rissPick(evWorld(e));
-      else if(F.mode&&S.tool==='hand'&&rec&&rec.moved<5&&e.button===0)studioTap(evWorld(e),e.pointerType);
+      if(rec.riss&&tapped&&rissActive())rissPick(tapWorld());
+      else if(F.mode&&S.tool==='hand'&&tapped&&(rec.direct||e.button===0))studioTap(tapWorld(),e.pointerType);
       return;
     }
     if(!rec||rec.suppressed) return;
@@ -5360,6 +5400,7 @@ function fieldRefreshLinks(){
 function fieldCancelPointer(event){
   if(!F.mode){onUp(event);return;}
   if(fieldBoxEnd(evWorld(event),event,true))return;
+  if(!pointers.has(event.pointerId))return;
   pointers.delete(event.pointerId);
   penActive=hasPen();
   if(F.fieldStateBackup){S.objects=F.fieldStateBackup;F.fieldStateBackup=null;}
@@ -6111,7 +6152,7 @@ function fieldInputInit(){
   const phone=!appleTablet&&/iPhone|iPod|Android.*Mobile|Windows Phone/i.test(navigator.userAgent);
   let preference;
   try{preference=localStorage.getItem('hwr-finger-drawing');}catch{}
-  fieldSetFingerDrawing(preference==='finger'||(preference!=='pen'&&phone));
+  fieldSetFingerDrawing(preference==='finger'||(preference!=='pen'&&(phone||appleTablet)));
 }
 function fieldCompactMenus(){
   if(!window.matchMedia)return;
@@ -6404,7 +6445,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=16"></script><script>
+</script><script src="feld.js?v=17"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();

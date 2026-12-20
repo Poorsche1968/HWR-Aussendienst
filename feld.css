@@ -195,3 +195,31 @@ dialog.jobReview[open]{display:flex;flex-direction:column}
 }
 
 #sheetOptions label{display:block;margin:10px 0;font-size:13px}#sheetOptions input:not([type=checkbox]){width:100%;margin-top:5px;background:var(--quiet);color:inherit;border:0;border-radius:9px;padding:10px;font:inherit}#sheetOptions input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:var(--active)}
+
+#cv{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}
+@media(any-pointer:coarse){
+ .fx button,#fxDock button,#fxHint button,#fxTabs button{touch-action:manipulation;min-height:44px;-webkit-touch-callout:none}
+ .fx .ico{min-width:44px;min-height:44px}
+ #fxDock{bottom:calc(10px + env(safe-area-inset-bottom))}
+ #fxHint{bottom:calc(88px + env(safe-area-inset-bottom))}
+ #fxDetail,#fxMenu,.fpPanel{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ #fxHandle{touch-action:none}
+ #fxDock button{height:58px}
+ #fxHint select,.fx input,.fx select,.fpPanel input{font-size:16px}
+}
+@media(any-pointer:coarse) and (min-width:681px) and (max-width:900px){
+ #fxTop{height:68px;padding:8px;gap:4px}
+ #fxTabs{display:flex;position:static;transform:none;margin:auto;gap:1px}
+ #fxTabs button{padding:6px 7px;font-size:13px}
+ #fxBrand{display:none}
+ #fxBrand+.grow{display:none}
+ #fxSave{display:flex}
+ #fxDetail{padding:14px}
+ #fxDock{gap:0;padding:4px}
+ #fxDock button{font-size:10px}
+}
+@media(any-pointer:coarse) and (max-width:680px){
+ #fxSave{display:flex}
+ #fxTop{gap:2px}
+ #fxTop #fxBrand{flex:1}
+}

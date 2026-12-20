@@ -119,7 +119,13 @@ function toolbar(){
   let b=sel(h,'',[[90,'90°'],[45,'45°'],[0,'Frei']],angle);b.onchange=()=>angle=+b.value;
   if(chain.length){btn(h,'undo','',()=>{chain.pop();dashes.pop();toolbar();requestRender()});btn(h,'',active==='Linie'?'Fertig':'Schließen',()=>finish(active==='Gebäude'),'primary')}
   else el(h,'span','','Startpunkt setzen');
- }else if(active==='Stift'){btn(h,'','Stiftoptionen',click('btnPanel'));btn(h,'','Fertig',()=>tool('Auswahl'))}
+ }else if(active==='Stift'){
+  if(navigator.maxTouchPoints>0){
+   const finger=$('fieldFingerDrawing').checked;
+   const mode=btn(h,'',finger?'Finger + Pencil':'Nur Pencil',()=>{fieldSetFingerDrawing(!finger,true);toolbar()},finger?'on':'');
+   mode.setAttribute('aria-pressed',String(finger));mode.title='Zeichnen mit Finger ein- oder ausschalten'
+  }
+  btn(h,'','Stiftoptionen',click('btnPanel'));btn(h,'','Fertig',()=>tool('Auswahl'))}
  else if(!h.hidden)el(h,'span','',({Text:'Position für den Text antippen',Versetzen:'Neue Lage antippen',Punkt:'Punkt auf der Karte setzen',Maß:'Wand oder Maß antippen',Zuordnen:assign?'Jetzt Messpunkt wählen':'Skizzenecke wählen'})[active]||'');
  let legend=$f('Legend');legend.replaceChildren();['Bestand','Neu'].forEach((t,i)=>btn(legend,'',t,()=>{old=i===0;toolbar()},old===(i===0)?'on':''));
  if(MD.points.length||MAP.loaded){
@@ -1707,7 +1713,7 @@ studioInit=()=>{
  $('mdDialog').addEventListener('close',studioSync);
  $('fieldLayersDialog').addEventListener('close',studioSync);
  $('fileMap').addEventListener('change',()=>{fieldSetRissView(false);stage='Bestand';studioSync()});
- cv.addEventListener('pointermove',e=>{if(chain.length&&e.pointerType!=='touch'&&!e.buttons){pointer=snap(evWorld(e)).p;requestRender()}});
+ cv.addEventListener('pointermove',e=>{if(chain.length&&e.pointerType==='mouse'&&!e.buttons){pointer=snap(evWorld(e)).p;requestRender()}});
  cv.addEventListener('pointerleave',()=>{pointer=null;requestRender()});
  window.addEventListener('resize',()=>{top();layout()});
  $('fieldLayer_online').addEventListener('change',()=>{if(F.layers.online){fieldSetRissView(false);stage='Bestand';studioStarted=true;studioSync()}});
