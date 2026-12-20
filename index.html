@@ -1509,6 +1509,10 @@ function onDown(e){
       gesture={pan:true,last:evPt(e)};
       return;
     }
+    if(F.mode&&S.tool==='hand'&&e.button===0){
+      const label=studioLabelStart(evWorld(e),e.pointerType);
+      if(label){pointers.get(e.pointerId).label=label;gesture=null;return}
+    }
     if(F.mode&&e.pointerType==='touch'&&($('fieldFingerDrawing').checked||S.tool==='select')&&S.tool!=='hand'){
       const record=pointers.get(e.pointerId);
       record.pending=true;record.begin=evWorld(e);
@@ -1529,6 +1533,7 @@ function onMove(e){
     const rec=pointers.get(e.pointerId);
     if(rec){ const p=evPt(e); rec.moved+=Math.hypot(p.x-rec.p.x,p.y-rec.p.y); rec.p=p; rec.t=performance.now(); }
     if(gesture&&gesture.pinch&&countTouch()>=2){ doGesture(); return; }
+    if(rec?.label&&!rec.suppressed){rec.label.move(evWorld(e));return}
     if(gesture&&gesture.pan){ if(!rec||rec.riss&&rec.moved<5)return; const p=evPt(e); S.view.ox+=p.x-gesture.last.x; S.view.oy+=p.y-gesture.last.y; gesture.last=p; status(); requestRender(); return; }
     const w=evWorld(e);
     updateStatusCoords(w);
@@ -1560,6 +1565,7 @@ function onUp(e){
       }
       return;
     }
+    if(rec?.label&&!rec.suppressed){rec.label.end(evWorld(e));return}
     if(gesture&&gesture.pan){
       gesture=null;
       if(rec?.riss&&rec.moved<5&&rissActive())rissPick(evWorld(e));
@@ -6325,7 +6331,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=10"></script><script>
+</script><script src="feld.js?v=11"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();
