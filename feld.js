@@ -107,7 +107,7 @@ function toolbar(){
  if(active==='Text'){
   el(h,'span','','Text setzen');btn(h,'right','Fortführungspfeil',()=>tool('Fortführungspfeil'),'primary')
  }else if(active==='Fortführungspfeil'||active==='Pfeilspitze'){
-  el(h,'span','',arrowStart?'Spitze am Anbau setzen':'Text oder Pfeilanfang antippen');ic(h,'close','Abbrechen',()=>tool('Auswahl'))
+  el(h,'span','',arrowStart?'Richtung zum Anbau antippen':'Text oder Pfeilanfang antippen');ic(h,'close','Abbrechen',()=>tool('Auswahl'))
  }else if(dimDraft)stationTools(h);
  else if(active==='Maßkette'){
   el(h,'span','',dimStart?'Ab '+pos(dimStart).name+' · Endpunkt wählen':'Startpunkt wählen');
@@ -564,7 +564,7 @@ function arrowTap(w){
  }
  const a=arrowStart;
  if(near(a.at,w)*K()<10)return msg('Pfeilspitze etwas weiter vom Text setzen.');
- const item={id:nid(),tip:xy(w),key:a.key,width:1};
+ const item={id:nid(),tip:xy(w),key:a.key,symbolScale:1};
  if(a.owner)(a.owner.arrows??=[]).push(item);
  else (book().arrows??=[]).push({...item,from:a.at});
  active='Auswahl';done()
@@ -572,12 +572,13 @@ function arrowTap(w){
 function continuation(c,owner,key,from,sz,print,red,frame){
  for(const item of owner.arrows||[]){
   if(item.key!==key)continue;
-  const a=from||item.from,b=item.tip;
-  if(!a||!b||near(a,b)<.00001)continue;
-  const dir=unit(a,b),n=normal(dir);
+  const a=from||item.from,targetPoint=item.tip;
+  if(!a||!targetPoint||near(a,targetPoint)<.00001)continue;
+  const dir=unit(a,targetPoint),n=normal(dir);
   const gap=frame?Math.min(frame.half/(Math.abs(dot(dir,frame.v))||1e-10),frame.h/(Math.abs(dot(dir,frame.n))||1e-10))+sz*.28:0;
-  const start=add(a,dir,Math.min(gap,near(a,b)*.72));
-  const half=Math.min(sz*.55*(item.width||1),near(start,b)*.24);
+  const start=add(a,dir,gap);
+  const length=sz*(item.symbolScale||1),b=add(start,dir,length);
+  const half=length*.22;
   const p=add(start,n,half),q=add(start,n,-half);
   c.save();c.fillStyle=red;c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.lineTo(b.x,b.y);c.closePath();c.fill();c.restore();
   if(!print)arrowHits.push({item,owner,start,b,dir,half})
@@ -586,10 +587,10 @@ function continuation(c,owner,key,from,sz,print,red,frame){
 function arrowPick(w){
  for(const h of arrowHits){
   const t=dot(dif(w,h.start),h.dir),len=near(h.start,h.b);
-  if(t<0||t>len+4/K()||near(w,add(h.start,h.dir,t))>h.half*(1-t/len)+6/K())continue;
-  const p=detail('Fortführungspfeil'),i=inp(p,'Breite',h.item.width||1);
-  i.type='range';i.min=.4;i.max=2.2;i.step=.1;i.oninput=()=>{h.item.width=+i.value;requestRender()};i.onchange=commit;
-  act(p,'Spitze neu setzen',()=>{tool('Pfeilspitze');arrowStart={item:h.item,at:h.start};toolbar();requestRender()});
+  if(t< -3/K()||t>len+4/K()||near(w,add(h.start,h.dir,t))>h.half*(1-t/len)+6/K())continue;
+  const p=detail('Fortführungspfeil'),i=inp(p,'Größe in % der Maßzahl',Math.round((h.item.symbolScale||1)*100));
+  i.type='range';i.min=50;i.max=160;i.step=5;const status=note(p,i.value+' %');i.oninput=()=>{status.textContent=i.value+' %';h.item.symbolScale=+i.value/100;requestRender()};i.onchange=commit;
+  act(p,'Richtung ändern',()=>{tool('Pfeilspitze');arrowStart={item:h.item,at:h.start};toolbar();requestRender()});
   act(p,'Pfeil entfernen',()=>{h.owner.arrows=h.owner.arrows.filter(a=>a!==h.item);done()},'danger');
   return true
  }
