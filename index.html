@@ -6,6 +6,14 @@
 <meta name="theme-color" id="workspaceColor" content="#ffffff">
 <title>HWR Feldriss</title>
 <style>
+#pdfReady{max-width:min(400px,90vw);border:1px solid var(--border);border-radius:18px;background:var(--surface,#fff);color:var(--ink,#192530);padding:22px;font:15px/1.45 system-ui}
+#pdfReady::backdrop{background:#12192866}
+#pdfReady p{overflow-wrap:anywhere}
+#pdfReady button{display:block;width:100%;margin-top:8px;min-height:44px;background:var(--quiet,#edf1f6);border:0;border-radius:12px;color:inherit;font:600 15px system-ui}
+#pdfReady #pdfSend{background:#0869dc;color:white}
+#pdfReady button[hidden]{display:none}
+</style>
+<style>
 /* ============================================================
    LAYOUT / UI  – Desktop + iPad (coarse pointer)
    ============================================================ */
@@ -373,7 +381,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-<link rel="stylesheet" href="feld.css?v=18"></head>
+<link rel="stylesheet" href="feld.css?v=19"></head>
 <body>
 <div id="app">
   <header>
@@ -727,6 +735,14 @@ body:not(.field-legacy) #fieldEditActions{bottom:80px}
 <dialog id="fieldInspect" class="field-dialog" aria-label="Messpunkt">
   <div class="field-dialog-head"><strong>Messpunkt</strong><button class="btn" id="fieldInspectClose">Schließen</button></div>
   <p id="fieldInspectText"></p>
+</dialog>
+<dialog id="pdfReady" aria-labelledby="pdfHeading">
+ <strong id="pdfHeading">PDF bereit</strong>
+ <p id="pdfFilename"></p>
+ <p id="pdfStatus" role="status"></p>
+ <button type="button" id="pdfSend">Sichern oder teilen</button>
+ <button type="button" id="pdfDownload">PDF herunterladen</button>
+ <button type="button" id="pdfBack">Zurück zur Vorschau</button>
 </dialog>
 <dialog id="fieldPrintForm" class="field-dialog field-print" aria-label="Druckvorschau">
   <header class="field-dialog-head"><strong>Druckvorschau</strong><button class="btn" id="fpClose">Schließen</button></header>
@@ -5325,6 +5341,7 @@ function fieldInit(){
   $('fieldBoxClear').onclick=()=>{F.box=null;F.draft=null;F.drag=null;requestRender();};
   $('fieldPrint').onclick=fieldPrintOpen;
   $('fpClose').onclick=()=>$('fieldPrintForm').close();
+  if(fpMobileShare())$('fpPdf').textContent='PDF sichern oder teilen';
   $('fpPdf').onclick=()=>fieldPrintExport('pdf');
   $('fpPng').onclick=()=>fieldPrintExport('png');
   fpInstall();
@@ -5684,12 +5701,62 @@ async function fpPng300(blob){
  }
  return new Blob(pieces,{type:'image/png'})
 }
+function fpMobileShare(){
+ return navigator.maxTouchPoints>0&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'&&typeof File==='function'
+}
+async function fpDeliverPdf(blob,name,skipped){
+ if(!fpMobileShare()){
+  download(blob,name);return 'PDF-Download angefordert.'
+ }
+ const file=new File([blob],name,{type:'application/pdf'});
+ const payload={files:[file]};
+ let supported=false;
+ try{supported=navigator.canShare(payload)}catch{}
+ const ready=$('pdfReady'),send=$('pdfSend'),save=$('pdfDownload'),back=$('pdfBack');
+ const tip='Zum Speichern im Teilen-Menü „In Dateien sichern“ wählen oder eine App zum Versenden antippen.';
+ let status=supported?tip:'Dieses Gerät unterstützt das Teilen dieser PDF nicht. Du kannst sie herunterladen.';
+ async function share(){
+  try{
+   await navigator.share(payload);
+   return 'PDF an das Teilen-Menü übergeben.'
+  }catch(err){
+   if(err.name==='AbortError')return 'Teilen abgebrochen.';
+   status='Das Teilen-Menü konnte nicht geöffnet werden. Bitte erneut antippen oder die PDF herunterladen.';
+   return null
+  }
+ }
+ // Safari may expire the original tap while the online map is loading.
+ if(supported&&!skipped&&navigator.userActivation?.isActive!==false){
+  const result=await share();if(result)return result
+ }
+ $('pdfFilename').textContent=name;
+ $('pdfStatus').textContent=(skipped?'Online-ALKIS konnte nicht geladen werden. Die PDF enthält keine Online-Karte. ':'')+status;
+ send.hidden=!supported;
+ return new Promise(resolve=>{
+  let busy=false;
+  ready.oncancel=e=>{if(busy)e.preventDefault()};
+  ready.onclose=()=>{
+   send.onclick=save.onclick=back.onclick=ready.oncancel=ready.onclose=null;
+   resolve(ready.returnValue||'PDF-Ausgabe abgebrochen.')
+  };
+  back.onclick=()=>ready.close('');
+  save.onclick=()=>{download(file,name);ready.close('PDF-Download angefordert.')};
+  send.onclick=async()=>{
+   if(busy)return;
+   busy=send.disabled=save.disabled=back.disabled=true;
+   const result=await share();
+   busy=send.disabled=save.disabled=back.disabled=false;
+   if(result)ready.close(result);else $('pdfStatus').textContent=status
+  };
+  ready.returnValue='';ready.showModal()
+ })
+}
 async function fieldPrintExport(kind){
   if(fpBusy||!fieldPrintRead())return;
   fpBusy=true;$('fieldPrintForm').querySelector('.fpLayout').inert=true;$('fpClose').disabled=true;
   const p={...F.print,center:{...F.print.center}},g=fieldPrintGeometry(p);
   $('fpPdf').disabled=true;$('fpPng').disabled=true;
-  let image=null,skipped=false;
+  let image=null,skipped=false,result='PNG-Download angefordert.';
   try{
     if(p.online&&p.scale<=5000){
       const shape=g.dw/g.dh;
@@ -5706,7 +5773,9 @@ async function fieldPrintExport(kind){
         fieldPrintCanvas(c,g,p,image,false);
         background=canvas.toDataURL('image/png');
       }
-      fieldPrintPdf(p,g,image,background).save(name+'.pdf');
+      const pdf=fieldPrintPdf(p,g,image,background).output('blob');
+      canvas.width=canvas.height=0;
+      result=await fpDeliverPdf(pdf,name+'.pdf',skipped);
     }else{
       fieldPrintCanvas(c,g,p,image,true);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
@@ -5714,8 +5783,7 @@ async function fieldPrintExport(kind){
       download(await fpPng300(blob),name+'.png');
     }
     fieldPrintRefresh();
-    if(skipped)$('fpHint').textContent+=' · Datei ausgegeben. Online-ALKIS wegen Ladefehler ausgelassen.';
-    else $('fpHint').textContent+=' · '+kind.toUpperCase()+' ausgegeben.';
+    $('fpHint').textContent=result+(skipped?' Online-ALKIS wegen Ladefehler ausgelassen.':'');
   }catch(error){$('fpHint').textContent='Export fehlgeschlagen: '+error.message;}
   finally{fpBusy=false;$('fieldPrintForm').querySelector('.fpLayout').inert=false;$('fpClose').disabled=false;$('fpPdf').disabled=false;$('fpPng').disabled=false;}
 }
@@ -6450,7 +6518,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=18"></script><script>
+</script><script src="feld.js?v=19"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();
