@@ -41,15 +41,18 @@ studioReset=()=>{pointView.ids=null;pointView.nas=true;studioDismiss();active='A
 function commit(){studioStarted=true;changes=true;pushHist();studioSync();requestRender()}
 function done(){studioDismiss();commit()}
 function autoFit(){
- let ps=book().pts.map(a=>preview?.moves?.get(a.id)||a);
+ let ps=book().pts.map(a=>preview?.moves?.get(a.id)||layoutPoint(a));
  if(ps.length>1&&fieldBounds(ps).w>2000&&book().pts.some(n=>n.ref)&&book().pts.some(n=>!n.ref)){
- const still=book().pts.filter(n=>!n.ref);if(still.length)ps=still
+ const still=book().pts.filter(n=>!n.ref);if(still.length)ps=still.map(p=>layoutPoint(p))
  }
  for(const t of book().texts||[])ps.push(add(t,t.labelOffset||{x:0,y:0}));
  if(!ps.length)return MD.points.some(fieldPoint)?fieldFitPoints():fieldGoNas();
  const avail=CH-(mob()&&rightOpen?Math.min($f('Detail').offsetHeight,CH*.55):0);
- const b=fieldBounds(ps),k=Math.max(.001,Math.min((CW-102)/Math.max(b.w,8),Math.max(65,avail-(rightOpen&&mob()?120:220))/Math.max(b.h,8)));
- fieldCenter({x:b.x+b.w/2,y:b.y+b.h/2+16/k},Math.min(6,k/PX_PER_MM));if(mob()&&rightOpen)S.view.oy-=(CH-avail)/2-12
+ const base=$('stage').getBoundingClientRect().top;
+ const top=Math.max(0,...[$f('Legend'),...$f('Legend').children].map(el=>el.getBoundingClientRect().bottom-base))+38;
+ const low=Math.min(avail,...['Dock','Hint'].map(id=>$f(id).getBoundingClientRect()).filter(r=>r.height).map(r=>r.top-base))-40;
+ const b=fieldBounds(ps),k=Math.max(.001,Math.min((CW-102)/Math.max(b.w,8),Math.max(65,low-top)/Math.max(b.h,8)));
+ fieldCenter({x:b.x+b.w/2,y:b.y+b.h/2},Math.min(6,k/PX_PER_MM));S.view.oy+=(top+low-CH)/2
 }
 function refitSoon(){
  requestAnimationFrame(()=>{resize();if(book().pts.length)autoFit()})
@@ -84,7 +87,7 @@ function top(){
  ic(t,'share','Sichern und ausgeben',output).id='fxSave';ic(t,'more','Weitere Funktionen',options)
 }
 function phase(a){
- if(chain.length&&!confirm('Offenen Entwurf verwerfen?'))return;shut();studioDismiss();stage=a;tool('Auswahl');
+ if(chain.length&&!confirm('Offenen Entwurf verwerfen?'))return;shut();studioDismiss();if(a!=='Riss')book().loose=false;stage=a;tool('Auswahl');
  if(a==='Bestand'){pointView.ids=null;pointView.nas=true;fieldSetRissView(false);F.layers.nas=true;fieldSyncLayers();if(!MAP.loaded&&!F.layers.online)$('fieldLayers').click()}
  if(a==='Riss')fieldSetRissView(true);
  if(a==='Messung'){F.layers.points=true;fieldSyncLayers();tool('Zuordnen')}
@@ -132,9 +135,59 @@ function toolbar(){
   const b=btn(legend,'',pointView.ids?'Filter · '+MD.points.filter(pointVisible).length:'Meine · '+ownMeasurements().length,()=>measurementBrowser(),'mineButton');
   b.title='Meine Messpunkte';b.setAttribute('aria-label','Meine Messpunkte')
  }
+ if(book().edges.length){
+  const on=!!book().loose;
+  const toggle=btn(legend,'',on?'Unmaßstäblich':'Freier Riss',()=>switchLayout(!on),'layoutToggle'+(on?' on':''));
+  toggle.setAttribute('aria-pressed',String(on));toggle.title=on?'Zurück zu den Messpositionen':'Wände ohne Maßänderung verschieben'
+ }
+}
+function switchLayout(on){
+ if(chain.length)return msg('Bitte zuerst die Linie oder das Gebäude abschließen.');
+ book().loose=on;
+ if(on){stage='Riss';fieldSetRissView(true);F.layers.drawing=true;fieldSyncLayers()}
+ tool('Auswahl');commit();refitSoon();
+ if(on)toast('Wand in der Mitte ziehen. Die Maße bleiben erhalten.','ok')
+}
+function layoutPoint(p,print=false){
+ if(!p||!book().loose)return p;
+ const off=book().layoutOffsets?.['p_'+p.id];
+ let q=off?add(p,off):p;
+ if(!print)for(const rec of pointers.values()){
+  const drag=rec.label;
+  if(!rec.suppressed&&drag?.wallIds?.includes(p.id)&&drag.delta)q=add(q,drag.delta)
+ }
+ return q
+}
+function wallDrag(w,k){
+ if(!book().loose||active!=='Auswahl'||nearest(w,book().pts,10))return;
+ let edge,n,best=12/k;
+ for(const e of book().edges){
+  const a=layoutPoint(pos(e.a)),b=layoutPoint(pos(e.b));
+  if(!a||!b||near(a,b)<.001)continue;
+  const v=unit(a,b),t=dot(dif(w,a),v);
+  if(t<=0||t>=near(a,b))continue;
+  const gap=near(w,add(a,v,t));
+  if(gap<best){best=gap;edge=e;n=normal(v)}
+ }
+ if(!edge)return;
+ return {wallIds:[edge.a,edge.b],move(q){
+  if(!this.delta&&near(q,w)*k<5)return;
+  this.delta=add({x:0,y:0},n,dot(dif(q,w),n));requestRender()
+ },end(q){
+  this.move(q);
+  if(!this.delta)return wall(edge);
+  const offsets=book().layoutOffsets??={};
+  for(const id of this.wallIds){
+   const key='p_'+id;offsets[key]=add(offsets[key]||{x:0,y:0},this.delta)
+  }
+  this.delta=null;commit()
+ }}
 }
 function tool(t){
  if(chain.length&&!confirm('Offenen Entwurf verwerfen?'))return;
+ if(book().loose&&['Linie','Gebäude','Punkt','Zuordnen'].includes(t)){
+  book().loose=false;refitSoon();msg('Für die Konstruktion und Zuordnung gelten wieder die Messpositionen.')
+ }
  studioDismiss();active=t;workControl=false;setTool(t==='Stift'?'pen':'hand');S.sel.clear();
  if(t==='Text'||t==='Fortführungspfeil'){studioStarted=true;F.layers.drawing=true;fieldSyncLayers()}
  if(t==='Zuordnen'){stage='Messung';if(ownMeasurements().length)pointView.nas=false;F.layers.points=true;fieldSyncLayers();linkList()}
@@ -203,6 +256,10 @@ function drawDimensions(c,get,sz,print,black,red,bg){
  if(!print)dimHits=[];
  for(const d of visibleChains(print)){
   const geo=stations(d,get);if(!geo)continue;
+  if(book().loose){
+   const original=stations(d,pos);if(!original)continue;
+   geo.points=original.points.map(pt=>({...pt,value:pt.t,t:dot(dif(get(pt.id),geo.a),geo.v)}))
+  }
   const {a,b,v,n,length,points}=geo,color=d.v14?red:pos(d.a).old?black:red;
   const out=d.flip?1:-1,offset=(d.gap||3)*sz*out;
   const from=add(a,n,offset),to=add(b,n,offset);
@@ -216,8 +273,8 @@ function drawDimensions(c,get,sz,print,black,red,bg){
    if(!print)dimHits.push({d,a:from,v,length})
   }
   let prev=-Infinity,lane=0;
-  for(const {t,id} of points){
-   const tick=add(from,v,t),origin=add(a,v,t),str=nf(t/2,2);
+  for(const {t,id,value} of points){
+   const tick=add(from,v,t),origin=book().loose?get(id):add(a,v,t),str=nf((value??t)/2,2);
    const obj=(d.labels??={})['pt_'+id]??={};
    let dest;
    if(d.v14){
@@ -260,7 +317,7 @@ function stationTools(h){
  btn(h,'','Fertig',finishStations,'primary');ic(h,'close','Abbrechen',()=>tool('Auswahl'))
 }
 function stationMarkers(c,get,u){
- const d=dimDraft.d,geo=stations(d,get);if(!geo)return;
+ const d=dimDraft.d,geo=stations(d,book().loose?pos:get);if(!geo)return;
  const ids=new Set(geo.points.map(p=>p.id));
  for(const pt of [...geo.candidates,{id:d.a},{id:d.b}]){
   const p=get(pt.id),on=ids.has(pt.id);
@@ -443,7 +500,7 @@ studioLabelStart=(w,type)=>{
   if(overPoint&&gap>0)continue;
   if(gap<=(type==='touch'?7:3)&&score<best){best=score;hit=item}
  }
- if(!hit)return;
+ if(!hit)return wallDrag(w,k);
  const {owner,key,offset}=hit;
  return {owner,move(q){
   if(!this.offset&&near(q,w)*k<5)return;
@@ -482,7 +539,7 @@ studioMeasurements=(c,k)=>{
 }
 studioRender=(c,k,print=false,settings=F.print)=>{
  let d=book(),u=print?(settings.style||1)/k:1/k,sz=print?2.7*u:14*u,bg=print?'white':fieldTheme('#fff','#191c21'),black=print?'#111':fieldTheme('#181a1f','#f4f4f6'),red=print?'#cf2128':fieldTheme('#d62c30','#ff6969'),blue=fieldTheme('#0668ed','#68acff'),col=x=>x.old?black:red;
- const index=new Map(d.pts.map(q=>[q.id,q]));const get=id=>!print&&preview?.moves?.get(id)||index.get(id);
+ const index=new Map(d.pts.map(q=>[q.id,q]));const get=id=>!print&&preview?.moves?.get(id)||layoutPoint(index.get(id),print);
  pendingLabels=[];if(!print){arrowHits=[];labelHits=[];captions=[]}
  c.save();
  const signs=new Map();
@@ -505,8 +562,8 @@ studioRender=(c,k,print=false,settings=F.print)=>{
   if(e.foot?labelSide>0:(rot>Math.PI/2+.001||rot< -Math.PI/2-.001))rot+=Math.PI;
   const g=add(add(a,v,length/2+((e.shift||0)*sz)),n,labelSide*sz*1.55);
   const control=!print&&preview?.edge===e.id?preview.value:e.control;
-  if(!visibleChains(print).some(x=>x.v14&&((x.a===e.a&&x.b===e.b)||(x.b===e.a&&x.a===e.b))&&e.control==null)&&e.hide!==true&&(print||length*k>35)){
-   caption(c,e,add(a,v,length/2),dif(g,add(a,v,length/2)),[['wall',nf(control??length/2,2),1]],sz,color,bg,print,rot)
+  if(!visibleChains(print).some(x=>x.v14&&((x.a===e.a&&x.b===e.b)||(x.b===e.a&&x.a===e.b))&&e.control==null)&&e.hide!==true&&(print||d.loose||length*k>35)){
+   caption(c,e,add(a,v,length/2),dif(g,add(a,v,length/2)),[['wall',nf(control??(d.loose?len(e):length/2),2),1]],sz,color,bg,print,rot)
   }
  }
  drawDimensions(c,get,sz,print,black,red,bg);
@@ -531,17 +588,17 @@ studioPaint=()=>{
  if(!$f('Start'))return;
  const empty=!studioStarted&&!book().texts?.length&&!book().pts.length&&!MD.points.length&&!S.objects.length&&!F.order&&!MAP.loaded;
  $f('Start').hidden=!empty;
- $f('Scale').hidden=empty;
+ $f('Scale').hidden=empty||!!book().loose;
  let scale=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,50000].find(v=>v*2*K()>39)||50000;
  $f('Scale').textContent=String(scale).replace('.',',')+' m';$f('Scale').style.width=scale*2*K()+'px';
  if(F.layers.drawing){let k=K();ctx.save();ctx.setTransform(DPR*k,0,0,DPR*k,DPR*S.view.ox,DPR*S.view.oy);studioRender(ctx,k);ctx.restore()}
 }
-function nearest(w,ps,limit=17){let hit=null,min=limit/K();for(const p of ps){if(!p)continue;let d=near(w,p);if(d<min){min=d;hit=p}}return hit}
+function nearest(w,ps,limit=17){let hit=null,min=limit/K();for(const p of ps){if(!p)continue;let d=near(w,ps===book().pts?layoutPoint(p):p);if(d<min){min=d;hit=p}}return hit}
 function hitWall(w){
  let hit=null,best=20/K();
  for(const {g,e} of labelHits)if(near(g,w)<best){best=near(g,w);hit=e}
  if(hit)return hit;
- for(const e of book().edges){const a=pos(e.a),b=pos(e.b),v=unit(a,b),q=add(a,v,Math.max(0,Math.min(near(a,b),dot(v,dif(w,a)))));if(near(w,q)<best){best=near(w,q);hit=e}}return hit
+ for(const e of book().edges){const a=layoutPoint(pos(e.a)),b=layoutPoint(pos(e.b)),v=unit(a,b),q=add(a,v,Math.max(0,Math.min(near(a,b),dot(v,dif(w,a)))));if(near(w,q)<best){best=near(w,q);hit=e}}return hit
 }
 function snap(w){
  const p=nearest(w,book().pts);if(p)return {p,id:p.id};
@@ -771,6 +828,13 @@ studioTap=(w,type)=>{
 }
 function wall(e){
  const p=detail('Wand '+pos(e.a).name+' – '+pos(e.b).name),a=pos(e.a),b=pos(e.b),L=len(e),v=unit(a,b);
+ if(book().loose){
+  data(p,'Gespeichertes Maß',m(e.control??L));
+  note(p,'Ziehe die Wand quer zu ihrer Richtung. Beide Ecken und die anschließenden Wände folgen.');
+  act(p,'Wand zurücksetzen',()=>{for(const id of [e.a,e.b])delete book().layoutOffsets?.['p_'+id];done()});
+  act(p,'Alle Wandpositionen zurücksetzen',()=>{delete book().layoutOffsets;done();refitSoon()});
+  act(p,'Zur maßstäblichen Ansicht',()=>switchLayout(false));return
+ }
  let locked=a.ref&&b.ref;
  data(p,locked?'Aus Koordinaten · UTM':'Skizze',m(L));
  const value=inp(p,'Vor Ort gemessen (m)',String(e.control??L.toFixed(2)).replace('.',','),true);value.className='big';
@@ -842,7 +906,7 @@ function pointDetail(q,editLabel=false){
  labelControls(p,q,'Punktnummer');resetCaption(p,q);
  if(editLabel){t.focus();t.select()}
  act(p,'Messpunkt zuordnen',()=>{tool('Zuordnen');choose(q)});
- if(!q.ref)act(p,'Auf Karte versetzen',()=>{studioDismiss();active='Versetzen';assign=q.id;toolbar();requestRender()});
+ if(!q.ref&&!book().loose)act(p,'Auf Karte versetzen',()=>{studioDismiss();active='Versetzen';assign=q.id;toolbar();requestRender()});
  if(q.ref)act(p,'Zuordnung lösen',()=>{delete q.ref;done()});
  act(p,'Punkt löschen',()=>{if(book().dimensions?.some(d=>[d.a,d.b].includes(q.id)||d.via?.includes(q.id)))return msg('Zuerst die Maßkette entfernen.');if(book().edges.some(e=>[e.a,e.b].includes(q.id)))return msg('Zuerst verbundene Wände entfernen.');book().pts=book().pts.filter(a=>a!==q);done()},'danger')
 }
@@ -1637,16 +1701,44 @@ function showDocs(force=false){
  studioDismiss();$f('Docs').hidden=false;layout();renderDoc();refitSoon()
 }
 let objUrl;
+function docGestures(page){
+ const fingers=new Map();
+ function focus(){
+  const [a,b=a]=fingers.values(),rect=page.getBoundingClientRect();
+  return {x:(a.x+b.x)/2-rect.left,y:(a.y+b.y)/2-rect.top,span:near(a,b)}
+ }
+ function zoom(scale,a,b){
+  const child=page.firstChild;if(!child||child.tagName==='IFRAME')return;
+  const next=Math.max(1,Math.min(5,scale)),ratio=next/docScale;
+  const x=(page.scrollLeft+a.x)*ratio-b.x,y=(page.scrollTop+a.y)*ratio-b.y;
+  docScale=next;child.style.width=next*100+'%';
+  page.scrollLeft=x;page.scrollTop=y
+ }
+ page.onpointerdown=e=>{
+  if(e.button!==0||fingers.size>=2||page.firstChild?.tagName==='IFRAME')return;
+  page.setPointerCapture(e.pointerId);fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+ };
+ page.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return;
+  const prev=focus();fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const now=focus();zoom(prev.span>3?docScale*now.span/prev.span:docScale,prev,now)
+ };
+ page.onlostpointercapture=page.onpointercancel=page.onpointerup=e=>fingers.delete(e.pointerId);
+ return by=>{
+  const mid={x:page.clientWidth/2,y:page.clientHeight/2};
+  zoom(docScale+by,mid,mid)
+ }
+}
 async function renderDoc(){
  let rev=++docRev,p=$f('Docs');p.replaceChildren();let top=div(p,'fl'),picker=sel(top,'',docs.map((d,i)=>[i,d.name]),docIndex);
  picker.onchange=()=>{docIndex=+picker.value;docPage=1;docScale=1;renderDoc()};
  ic(top,'close','Vergleich schließen',()=>{$f('Docs').hidden=true;layout()});
  let page=div(p);page.id='fxPage';let bar=div(p,'fl'),prev=ic(bar,'back','Vorherige Seite',()=>{docPage--;renderDoc()}),label=div(bar,'grow'),next=ic(bar,'arrow','Nächste Seite',()=>{docPage++;renderDoc()});prev.disabled=next.disabled=true;
- function scale(by){docScale=Math.min(5,Math.max(1,docScale+by));if(page.firstChild)page.firstChild.style.width=docScale*100+'%'}
+ const scale=docGestures(page);
  ic(bar,'minus','Verkleinern',()=>scale(-.5));ic(bar,'plus','Vergrößern',()=>scale(.5));
  let f=docs[docIndex];if(objUrl)URL.revokeObjectURL(objUrl);
  if(f.demo){
- let v=div(page);v.innerHTML='<svg viewBox="0 0 350 480" style="width:100%;height:auto;background:#fffdf5;color:#37352e"><g stroke="#37352e" fill="none" transform="rotate(-3 170 220)"><path d="M32 65V415M310 65V415M10 80H335M10 390H335M30 390L104 148M310 390 234 320"/><path d="M104 148h130v172H104z" stroke-width="2"/><text stroke="none" fill="#37352e" x="125" y="130">82/4</text></g><g font-family="Georgia" fill="#37352e"><text x="20" y="38">Fortführungsriss · Beispielblatt</text><text x="148" y="305">6,00</text><text x="166" y="230">12</text><text x="245" y="227">8,00</text><text x="124" y="442">Lindenweg</text></g></svg>';label.textContent='Beispiel';return}
+ let v=div(page);v.innerHTML='<svg viewBox="0 0 350 480" style="width:100%;height:auto;background:#fffdf5;color:#37352e"><g stroke="#37352e" fill="none" transform="rotate(-3 170 220)"><path d="M32 65V415M310 65V415M10 80H335M10 390H335M30 390L104 148M310 390 234 320"/><path d="M104 148h130v172H104z" stroke-width="2"/><text stroke="none" fill="#37352e" x="125" y="130">82/4</text></g><g font-family="Georgia" fill="#37352e"><text x="20" y="38">Fortführungsriss · Beispielblatt</text><text x="148" y="305">6,00</text><text x="166" y="230">12</text><text x="245" y="227">8,00</text><text x="124" y="442">Lindenweg</text></g></svg>';label.textContent='Beispiel';scale(0);return}
  objUrl=URL.createObjectURL(f);let url=objUrl;
  if(!/\.pdf$/i.test(f.name)){el(page,'img').src=url;scale(0);return}
  try{

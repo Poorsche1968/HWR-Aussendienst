@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" id="workspaceColor" content="#ffffff">
 <title>HWR Feldriss</title>
 <style>
 /* ============================================================
@@ -372,7 +373,7 @@ body:not(.field-legacy) .field-dialog{max-height:min(88dvh,calc(100dvh - 24px))}
 }
 @media (max-width:360px){body:not(.field-legacy) #app>header .hwr-mark{display:none}}
 </style>
-<link rel="stylesheet" href="feld.css?v=17"></head>
+<link rel="stylesheet" href="feld.css?v=18"></head>
 <body>
 <div id="app">
   <header>
@@ -738,7 +739,7 @@ body:not(.field-legacy) #fieldEditActions{bottom:80px}
    <div class="fpPanel">
     <div class="fpPair"><label>Blatt<select id="fpFormat"><option>A4</option><option>A3</option></select></label>
     <label>Ausrichtung<select id="fpOrient"><option value="landscape">Querformat</option><option value="portrait">Hochformat</option></select></label></div>
-    <label>Druckmaßstab</label>
+    <label id="fpScaleTitle" for="fpScale">Druckmaßstab</label>
     <div class="fpScaleRow"><b>1 :</b><input id="fpScale" aria-label="Maßstabszahl" type="number" inputmode="numeric" min="1" max="1000000" step="1"><button id="fpFit" title="Aktuelle Kartenansicht wieder einpassen">Einpassen</button></div>
     <div class="fpPresets"><button>50</button><button>100</button><button>200</button><button>250</button><button>500</button></div>
     <label for="fpStyle">Schrift und Linien <output id="fpPercent"></output></label>
@@ -5433,7 +5434,7 @@ function fpMode(whole){
  fpWhole=whole;
  $('fpView').setAttribute('aria-pressed',String(!whole));
  $('fpPage').setAttribute('aria-pressed',String(whole));
- $('fpHelp').textContent=whole?'So wird das Blatt ausgegeben. Für den angegebenen Maßstab die PDF mit 100 % drucken.':'Ziehe den Riss zum Verschieben. Der blaue Rahmen zeigt den Druckbereich. Bei einer Maßstabsänderung bleibt der Riss stehen.';
+ $('fpHelp').textContent=F.print.loose?'Freier Riss ohne Maßstab. Die Maßzahlen bleiben erhalten.':whole?'So wird das Blatt ausgegeben. Für den angegebenen Maßstab die PDF mit 100 % drucken.':'Ziehe den Riss zum Verschieben. Der blaue Rahmen zeigt den Druckbereich. Bei einer Maßstabsänderung bleibt der Riss stehen.';
  fieldPrintRefresh()
 }
 function fpReset(){
@@ -5446,7 +5447,11 @@ function fieldPrintOpen(){
  if(S.editing)commitText();
  const px=K();
  fpStart={w:CW/px,h:CH/px,center:s2w(CW/2,CH/2),px};
- const p=F.print;p.nasPoints=pointView.nas;
+ const p=F.print;p.nasPoints=pointView.nas;p.loose=!!MD.sketch?.loose;
+ $('fpScaleTitle').textContent=p.loose?'Darstellungsgröße · kleinere Zahl vergrößert':'Druckmaßstab';
+ $('fpScale').previousElementSibling.hidden=p.loose;
+ $('fpScale').setAttribute('aria-label',p.loose?'Darstellungsgröße':'Maßstabszahl');
+ $('fpBar').parentElement.hidden=p.loose;
  const name=MD.sketch?.name||F.order?.name||'';
  const opts=MD.sketch?.sheet||{};
  $('fpNorthAt').value=opts.northAt||'right';
@@ -5507,7 +5512,7 @@ function fieldPrintRefresh(){
  cv.fieldDragScale=z*geo.k;
  $('fpPercent').textContent=Math.round(p.style*100)+' %';
  $('fpSize').textContent='Maßzahlen '+nf(2.7*p.style,2)+' mm · Wände '+nf(.38*p.style,2)+' mm';
- $('fpMeta').textContent=p.format+' · '+geo.w+' × '+geo.h+' mm · 1:'+p.scale;
+ $('fpMeta').textContent=p.format+' · '+geo.w+' × '+geo.h+' mm · '+(p.loose?'Unmaßstäblich':'1:'+p.scale);
  for(const b of document.querySelectorAll('.fpPresets button'))b.setAttribute('aria-pressed',String(+b.textContent===p.scale));
  c.save();c.translate(x,y);c.scale(z,z);
  const wantsOnline=p.online&&p.scale<=5000;
@@ -5532,7 +5537,7 @@ function fieldPrintRefresh(){
  }
  c.restore();
  const clipped=x<0||y<0;
- const hints=['1:'+p.scale+' · '+nf(geo.dw*p.scale/1000,2)+' × '+nf(geo.dh*p.scale/1000,2)+' m'];
+ const hints=p.loose?['Unmaßstäblich']:['1:'+p.scale+' · '+nf(geo.dw*p.scale/1000,2)+' × '+nf(geo.dh*p.scale/1000,2)+' m'];
  if(clipped)hints.push('Rahmen außerhalb der Ansicht – „Ganzes Blatt“ zeigt alles.');
  else if(!fpWhole&&(geo.box.w<fpStart.w||geo.box.h<fpStart.h))hints.push('Nur der Bereich im Rahmen wird gedruckt.');
  if(p.online&&!preview)hints.push(!wantsOnline?'Online-ALKIS nur bis 1:5000':fieldPreviewRequest.error?'Online-ALKIS nicht verfügbar':'Online-ALKIS lädt …');
@@ -5582,7 +5587,7 @@ function sheetLegend(c,g,p){
   c.beginPath();c.moveTo(x,y+6);c.lineTo(x-3.6,y+17);c.lineTo(x,y+15);c.lineTo(x+3.6,y+17);c.closePath();c.stroke();
   c.beginPath();c.moveTo(x,y+6);c.lineTo(x-3.6,y+17);c.lineTo(x,y+15);c.fillStyle=ink;c.fill()
  }
- if(p.bar){
+ if(p.bar&&!p.loose){
   right-=61;line(right,y,right,y+20);
   const x=right+4,max=.048*p.scale,pow=10**Math.floor(Math.log10(max));
   const m=[5,2,1].find(i=>i*pow<=max)*pow,mm=1000*m/p.scale;
@@ -5630,7 +5635,7 @@ function fieldPrintCanvas(c,g,p,image,drawObjects=true,context=null){
   if(drawObjects&&p.north)northMark(g,p,c);
   if(drawObjects){
     c.fillStyle='#173f43';c.font='2.8px system-ui';
-    c.fillText('HWR Außendienst · 1:'+p.scale+' · EPSG:25832',g.margin,g.h-4);
+    c.fillText(p.loose?'HWR Außendienst · unmaßstäblich':'HWR Außendienst · 1:'+p.scale+' · EPSG:25832',g.margin,g.h-4);
     if(image)c.fillText('© GeoBasis-DE/LGLN '+new Date().getFullYear()+' · CC BY 4.0',g.margin,6);
   }
 }
@@ -5661,7 +5666,7 @@ function fieldPrintPdf(p,g,image,background){
     }else pdfDrawObj(doc,clone);
   }
   doc.restoreGraphicsState();if(p.north)northMark(g,p,null,doc);doc.setFont('helvetica','normal');doc.setFontSize(8);
-  doc.setTextColor(25,65,68);doc.text('HWR Außendienst · 1:'+p.scale+' · EPSG:25832',g.margin,g.h-4);
+  doc.setTextColor(25,65,68);doc.text(p.loose?'HWR Außendienst · unmaßstäblich':'HWR Außendienst · 1:'+p.scale+' · EPSG:25832',g.margin,g.h-4);
   if(image)doc.text('© GeoBasis-DE/LGLN '+new Date().getFullYear()+' · CC BY 4.0',g.margin,6);
   return doc;
 }
@@ -5694,7 +5699,7 @@ async function fieldPrintExport(kind){
     const canvas=document.createElement('canvas'),r=300/25.4;
     canvas.width=Math.round(g.w*r);canvas.height=Math.round(g.h*r);
     const c=canvas.getContext('2d');c.scale(canvas.width/g.w,canvas.height/g.h);
-    const name='HWR-Aussendienst_1-'+p.scale+'_'+stamp();
+    const name='HWR-Aussendienst_'+(p.loose?'freier-Riss':'1-'+p.scale)+'_'+stamp();
     if(kind==='pdf'){
       let background=null;
       if(p.legend||image||p.nas&&fieldNasCode()||p.drawing&&(MD.sketch?.pts?.length||MD.sketch?.texts?.length||MD.sketch?.arrows?.length)){
@@ -6068,7 +6073,7 @@ function rissInit(){
 const fieldUi={dark:false,move:false};
 const fieldTheme=(light,dark)=>fieldUi.dark?dark:light;
 function fieldSetTheme(dark){
-  fieldUi.dark=dark;
+  fieldUi.dark=dark; $('workspaceColor').content=dark?'#22252a':'#ffffff';
   document.body.classList.toggle('field-dark',dark);
   $('fieldTheme').textContent=dark?'Hell':'Dunkel';
   $('fieldTheme').setAttribute?.('aria-pressed',String(dark));
@@ -6445,7 +6450,7 @@ function workReview(){
  });
 }
 
-</script><script src="feld.js?v=17"></script><script>
+</script><script src="feld.js?v=18"></script><script>
 workInit();init();
 fieldGroupTools();
 fieldInit();

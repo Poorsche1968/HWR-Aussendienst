@@ -223,3 +223,22 @@ dialog.jobReview[open]{display:flex;flex-direction:column}
  #fxTop{gap:2px}
  #fxTop #fxBrand{flex:1}
 }
+
+/* Document gestures are confined to the comparison pane. */
+#fxPage{touch-action:none;overscroll-behavior:contain;overflow-anchor:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#fxPage:active{cursor:grabbing}
+#fxPage>:not(iframe){pointer-events:none;max-width:none}
+#fxLegend .layoutToggle:before{display:none}
+#fxLegend .layoutToggle{color:var(--active);border:1px solid var(--border)}
+#fxLegend .layoutToggle.on{color:white;background:#096bea}
+@media(max-width:600px){
+ #fxLegend .layoutToggle{position:absolute;top:calc(100% + 6px);left:0;background:var(--surface);white-space:nowrap}
+}
+@media(any-pointer:coarse),(display-mode:standalone){
+ body:not(.field-legacy){--canvas:#fbfbfa;background:var(--canvas)}
+ body.field-dark:not(.field-legacy){--canvas:#191c21}
+ body:not(.field-legacy) #app{padding-bottom:0;background:var(--surface)}
+ body:not(.field-legacy) #fxTop,body:not(.field-legacy) #fxDock{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+ body:not(.field-legacy) #fieldBasemapCredits{bottom:env(safe-area-inset-bottom)}
+ #fxDocs,#fxLeft,#fxDetail{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+}
