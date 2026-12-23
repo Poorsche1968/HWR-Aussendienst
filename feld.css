@@ -242,3 +242,22 @@ dialog.jobReview[open]{display:flex;flex-direction:column}
  body:not(.field-legacy) #fieldBasemapCredits{bottom:env(safe-area-inset-bottom)}
  #fxDocs,#fxLeft,#fxDetail{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 }
+#fxLocalStatus{font-size:10px;color:var(--muted);white-space:nowrap;cursor:pointer}
+#fxLocalStatus.warn{color:#c75228}
+#fxMenu:has(.controlTable){width:min(1040px,96vw);max-width:96vw}
+.controlTable{max-width:100%;overflow:auto}
+.controlTable table{border-collapse:collapse;min-width:920px;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+.controlTable td,.controlTable th{padding:7px 9px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+.controlTable td button{font-size:13px;padding:4px 8px;min-height:36px}
+.control-green{color:#178a50}.control-yellow{color:#b47c05}.control-red{color:#d73636}.control-gray{color:var(--muted)}
+.field-dark .control-green{color:#77de9a}.field-dark .control-yellow{color:#ffcb6b}.field-dark .control-red{color:#ff8787}
+.controlRow{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--border);padding:10px 0}
+.controlRow input{min-height:24px;width:24px;flex:none;accent-color:var(--active)}
+.controlRow small{display:block;color:var(--muted);overflow-wrap:anywhere}
+#fxHint{flex-wrap:wrap;justify-content:center;max-width:96%}
+.controlFilters{display:flex;gap:12px;align-items:end}
+.controlFilters label{flex:1;min-width:0}
+#fxMenu:has(.controlTable) details{padding:10px 0}
+#fxMenu:has(.controlTable) .controlTable{max-height:55dvh}
+.controlTable th{position:sticky;top:0;background:var(--surface);z-index:1}
+@media(max-width:600px){.controlFilters{display:block}#fxMenu:has(.controlTable) .controlTable{max-height:43dvh}}

@@ -62,6 +62,7 @@ function newPt(w,ref,existing=old){
  book().pts.push(p);return p
 }
 function newEdge(a,b,style=dash,existing=old){
+ const shared=book().edges.find(e=>e.a===a.id&&e.b===b.id||e.a===b.id&&e.b===a.id);if(shared)return shared;
  let e={id:nid(),a:a.id,b:b.id,dash:style,old:existing};book().edges.push(e);return e
 }
 function group(pts,edges,name,num='',code='',existing=old){
@@ -78,8 +79,8 @@ function demo(){
  F.layers.points=false;F.layers.codes=false;fieldSyncLayers();mdList();docs=[{name:'Beispiel · Blatt 03',demo:true}];commit();setTimeout(autoFit,60);toast('Tippe auf die obere rote Wand und gib 5,00 m ein.','ok')
 }
 function top(){
- let t=$f('Top');t.replaceChildren();ic(t,'folder','Auftrag',project);
- let name=div(t);name.id='fxBrand';el(name,'strong','',innerWidth<590?'Feldriss':'HWR Feldriss');el(name,'small','',book().name);div(t,'grow');
+ let t=$f('Top'),previousStatus=$f('LocalStatus')?.textContent;t.replaceChildren();ic(t,'folder','Auftrag',project);
+ let name=div(t);name.id='fxBrand';el(name,'strong','',innerWidth<590?'Feldriss':'HWR Feldriss');el(name,'small','',book().name);let state=el(name,'small','',previousStatus||'Lokaler Speicher');state.id='fxLocalStatus';state.onclick=localProjects;div(t,'grow');
  let tabs=div(t);tabs.id='fxTabs';
  for(let a of ['Bestand','Riss','Messung','Prüfung'])btn(tabs,'',a,()=>phase(a),stage===a?'on':'');
  ic(t,'undo','Rückgängig',()=>{undo();studioSync()});
@@ -101,7 +102,7 @@ function sidebar(){
  entry(l,'plus','Gebäude zeichnen',()=>tool('Gebäude'));
  cap(l,'Kartenebenen');entry(l,'layers','Ebenen',click('fieldLayers'));entry(l,'point','Messpunkte',()=>{F.layers.points=!F.layers.points;fieldSyncLayers();studioSync()},F.layers.points?'An':'Aus');
  entry(l,'sat','GNSS',gpsMenu,book().gps?'An':'Aus');entry(l,'right','Berechnen',calculate);
- cap(l,'Projekt');entry(l,'share','Projekt sichern',save);el(l,'small','',changes?'Änderungen noch nicht gesichert':'Lokale Arbeitskopie')
+ cap(l,'Projekt');entry(l,'folder','Lokale Aufträge',localProjects);entry(l,'share','Projekt sichern',save);el(l,'small','',changes?'Änderungen noch nicht gesichert':'Lokale Arbeitskopie')
 }
 function toolbar(){
  let dock=$f('Dock');dock.replaceChildren();
@@ -120,7 +121,7 @@ function toolbar(){
  }else if(active==='Linie'||active==='Gebäude'){
   let a=sel(h,'',[['solid','Linie'],['dash','Gestrichelt'],['dot','Gepunktet']],dash);a.onchange=()=>dash=a.value;
   let b=sel(h,'',[[90,'90°'],[45,'45°'],[0,'Frei']],angle);b.onchange=()=>angle=+b.value;
-  if(chain.length){btn(h,'undo','',()=>{chain.pop();dashes.pop();toolbar();requestRender()});btn(h,'',active==='Linie'?'Fertig':'Schließen',()=>finish(active==='Gebäude'),'primary')}
+  if(chain.length){btn(h,'ruler','Länge',lengthEntry);btn(h,'undo','',()=>{chain.pop();dashes.pop();toolbar();requestRender()});btn(h,'',active==='Linie'?'Fertig':'Schließen',()=>finish(active==='Gebäude'),'primary')}
   else el(h,'span','','Startpunkt setzen');
  }else if(active==='Stift'){
   if(navigator.maxTouchPoints>0){
@@ -201,12 +202,12 @@ function output(){const p=menu('Sichern und ausgeben');entry(p,'share','Projekt 
 function project(){const p=menu('Auftrag');let i=inp(p,'Auftragsnummer oder Name',book().name);i.onchange=()=>{book().name=i.value.trim()||'Auftrag';commit()};
  entry(p,'folder','Auftragsordner einlesen',go(()=>$f('Folder').click()));entry(p,'file','Dateien auswählen',go(()=>$f('Files').click()));if(files.length)entry(p,'folder','Auftragsdateien',fileList,String(files.length));
  entry(p,'map','NAS hinzufügen',go(()=>chooseInput('Nas')));entry(p,'point','Messdaten importieren',importMenu);entry(p,'split','Feldrisse vergleichen',go(showDocs));
- cap(p,'Projekt');entry(p,'share','Sichern und ausgeben',output);entry(p,'file','Projekt öffnen',go(()=>{if(!changes||confirm('Ungesicherte Änderungen beim Öffnen ersetzen?'))$('btnLoad').click()}));
- entry(p,'plus','Leeres Projekt',go(()=>{if(!changes||confirm('Ungesicherte Änderungen verwerfen?')){changes=false;location.reload()}}))
+ cap(p,'Projekt');entry(p,'folder','Lokale Aufträge und Sicherungsstände',localProjects);entry(p,'share','Sichern und ausgeben',output);entry(p,'file','Projekt öffnen',click('btnLoad'));
+ entry(p,'plus','Leeres Projekt',go(()=>{localChange(localBlank)}))
 }
 function options(){let p=menu('Werkzeuge');if(innerWidth<=850)for(let a of ['Bestand','Riss','Messung','Prüfung'])entry(p,'map',a,()=>phase(a),'',stage===a);
  entry(p,'layers','Ebenen und Hintergrund',click('fieldLayers'));entry(p,'home','Zur Skizze',go(autoFit));if(MD.points.length)entry(p,'point','Zu Messpunkten',()=>focusMeasurements(ownMeasurements()));if(MAP.loaded)entry(p,'map','Zu NAS',go(fieldGoNas));if(F.order)entry(p,'map','Zum Auftrag',go(orderGo));entry(p,'map',F.rissView?'Karte einblenden':'Nur Riss anzeigen',go(()=>fieldSetRissView(!F.rissView)));
- entry(p,'home','Gebäudekonstruktion',go(()=>{tool('Auswahl');construction()}));entry(p,'right','Fortführungspfeil',go(()=>tool('Fortführungspfeil')));entry(p,'point','Alle Punkte',go(()=>allPoints()));entry(p,'right','Berechnen',calculate);entry(p,'sat','GNSS und Mittelbildung',gpsMenu);entry(p,'ruler','Wandmaße prüfen',go(review));entry(p,'home','Gebäude',go(buildingList));
+ entry(p,'home','Gebäudekonstruktion',go(()=>{tool('Auswahl');construction()}));entry(p,'right','Fortführungspfeil',go(()=>tool('Fortführungspfeil')));entry(p,'point','Alle Punkte',go(()=>allPoints()));entry(p,'right','Berechnen',calculate);entry(p,'sat','GNSS und Mittelbildung',gpsMenu);entry(p,'ruler','Messpunktkontrolle',controlOverview);entry(p,'ruler','Wandmaße prüfen',go(review));entry(p,'home','Gebäude',go(buildingList));
  entry(p,'focus','Standort',click('fieldLocate'));entry(p,'share','Sichern und ausgeben',output);entry(p,'undo','Wiederholen',go(()=>{redo();studioSync()}));
  entry(p,'pen','Zeichenoptionen',click('btnPanel'));entry(p,'pen','Mit Finger zeichnen',()=>{fieldSetFingerDrawing(!$('fieldFingerDrawing').checked,true);options()},$('fieldFingerDrawing').checked?'An':'Aus');
  entry(p,'map',fieldUi.dark?'Heller Modus':'Dunkler Modus',go(()=>fieldSetTheme(!fieldUi.dark)));
@@ -533,7 +534,7 @@ studioMeasurements=(c,k)=>{
   if(linked.has(id)&&!pointView.ids)continue;
   const a=w2s(p.x,p.y);if(a.x<-50||a.y<-50||a.x>CW+50||a.y>CH+50)continue;
   let col=fieldTheme('#0668ed','#68acff'),bg=fieldTheme('#fff','#191c21');
-  mark(c,p,(target?.id===id?8:5)/k,col,bg,1.8/k);
+  mark(c,p,(target?.id===id?8:5)/k,col,bg,1.8/k);if(controlHighlight===id)mark(c,p,12/k,'transparent','#f2a500',3/k);
   if(p.name)textAt(c,add(p,{x:0,y:-16/k}),p.name,13/k,col,bg)
  }c.restore()
 }
@@ -607,7 +608,7 @@ function snap(w){
  if(angle&&chain.length>=2){let a=chain.at(-1).p,b=chain.at(-2).p,dir=Math.atan2(a.y-b.y,a.x-b.x),step=angle*Math.PI/180;
  let t=dir+Math.round((Math.atan2(w.y-a.y,w.x-a.x)-dir)/step)*step,v={x:Math.cos(t),y:Math.sin(t)};
  w=add(a,v,dot(v,dif(w,a)))}
- return {p:w}
+ return {p:alignFirst(w)}
 }
 function finish(close){
  if(chain.length<(close?3:2))return msg('Weitere Ecke setzen.');
@@ -719,7 +720,9 @@ function buildShape(mode,a,b,side,offset,width,depth){
  if(!a||!b||near(a,b)<.002)throw Error('Eine längere Basis wählen.');
  const u=unit(a,b),n=normal(u),l=near(a,b)/2;
  const at=(s,t)=>add(add(a,u,s*2),n,side*t*2);
- if(!(offset>0&&offset<=10000))throw Error('Länge größer als null eingeben.');
+ if(!(Number.isFinite(offset)&&(offset>0||mode==='Anbau'&&offset===0)&&offset<=10000))throw Error('Länge größer als null eingeben.');
+ if(mode==='Rechteck')return [a,b,at(l,offset),at(0,offset)];
+ if(mode==='Anbau'){if(!(width>=.001&&depth>=.001&&depth<=10000&&offset+width<=l+1e-8))throw Error('Anbaubreite und Abstand prüfen.');return [at(offset,0),at(offset+width,0),at(offset+width,depth),at(offset,depth)]}
  if(mode==='Parallele')return [at(0,offset),at(l,offset)];
  if(mode==='Flucht')return [b,at(l+offset,0)];
  if(mode==='Rechter Winkel')return [b,at(l,offset)];
@@ -727,18 +730,37 @@ function buildShape(mode,a,b,side,offset,width,depth){
  return [at(offset,0),at(offset,depth),at(offset+width,depth),at(offset+width,0)]
 }
 let buildPreview=null;
+function splitAttachment(e,ps){
+ const a=pos(e.a),b=pos(e.b);
+ const mid=ps.slice(0,2).filter(q=>q.id!==a.id&&q.id!==b.id).sort((x,y)=>near(a,x)-near(a,y));
+ if(!mid.length)return;
+ const path=[a,...mid,b];
+ const parts=path.slice(1).map((q,i)=>newEdge(path[i],q,e.dash,e.old).id);
+ for(const g of book().groups){
+  const i=g.walls.indexOf(e.id);if(i<0)continue;
+  const forward=g.ids[i]===e.a;
+  g.ids.splice(i+1,0,...(forward?mid:[...mid].reverse()).map(q=>q.id));
+  g.walls.splice(i,1,...(forward?parts:[...parts].reverse()))
+ }
+ book().edges=book().edges.filter(x=>x!==e)
+}
 function construction(edge){
+ if(book().loose)return msg('Für die Konstruktion zuerst zur maßstäblichen Ansicht wechseln.');
  const walls=book().edges.filter(e=>pos(e.a)&&pos(e.b));
  if(!walls.length)return msg('Zuerst eine Linie oder Gebäudewand zeichnen.');
  F.layers.drawing=true;fieldSyncLayers();const p=detail('Konstruieren'),wallPick=sel(p,'Bezugswand',walls.map((e,i)=>[i,pos(e.a).name+' → '+pos(e.b).name+' · '+m(len(e))]),Math.max(0,walls.indexOf(edge)));
- const mode=sel(p,'Konstruktion',['Parallele','Rechter Winkel','Flucht','Rücksprung']);
+ const mode=sel(p,'Konstruktion',['Rechteck','Anbau','Parallele','Rechter Winkel','Flucht','Rücksprung','Vorsprung']);
  const dir=sel(p,'Richtung',['A → B','B → A']),side=sel(p,'Seite in Pfeilrichtung',['Rechts','Links']);
  const dist=inp(p,'Abstand (m)','1,00',true),width=inp(p,'Breite (m)','1,00',true),depth=inp(p,'Tiefe (m)','0,50',true);
  const info=note(p,'');
  const save=act(p,'Übernehmen',()=>{
   const r=read();if(!r)return;
   const {e,a,b,points,g,idx}=r;
-  if(g){
+   if(['Rechteck','Anbau'].includes(mode.value)){
+    const ps=points.map(q=>book().pts.find(p=>near(p,q)<.002)||newPt(q,null,old));
+    if(mode.value==='Anbau')splitAttachment(e,ps);
+    const edges=ps.map((q,i)=>newEdge(q,ps[(i+1)%ps.length],dash,old));group(ps,edges,mode.value);
+   }else if(g){
    const ps=points.map(q=>newPt(q,null,e.old));
    const sequence=[a,...ps,b],parts=sequence.slice(1).map((q,i)=>newEdge(sequence[i],q,e.dash,e.old));
    book().edges=book().edges.filter(x=>x!==e);
@@ -752,28 +774,47 @@ function construction(edge){
  act(p,'Abbrechen',()=>studioDismiss());
  function read(){
   buildPreview=null;save.disabled=true;requestRender();
-  const e=walls[+wallPick.value],recess=mode.value==='Rücksprung',reverse=dir.value==='B → A';
+  const e=walls[+wallPick.value],recess=['Rücksprung','Vorsprung'].includes(mode.value),reverse=dir.value==='B → A';
   const a=pos(reverse?e.b:e.a),b=pos(reverse?e.a:e.b);
   dir.options[0].textContent=pos(e.a).name+' → '+pos(e.b).name;
   dir.options[1].textContent=pos(e.b).name+' → '+pos(e.a).name;
-  width.parentNode.hidden=depth.parentNode.hidden=!recess;side.parentNode.hidden=mode.value==='Flucht';
-  dist.parentNode.firstChild.nodeValue=recess?'Beginn ab '+a.name+' (m)':mode.value==='Parallele'?'Abstand (m)':'Länge ab '+b.name+' (m)';
+  width.parentNode.hidden=depth.parentNode.hidden=!(recess||mode.value==='Anbau');side.parentNode.hidden=mode.value==='Flucht';
+  dist.parentNode.firstChild.nodeValue=mode.value==='Rechteck'?'Tiefe (m)':recess||mode.value==='Anbau'?'Beginn ab '+a.name+' (m)':mode.value==='Parallele'?'Abstand (m)':'Länge ab '+b.name+' (m)';
   try{
-   const points=buildShape(mode.value,a,b,side.value==='Rechts'?1:-1,mdNum(dist.value),mdNum(width.value),mdNum(depth.value));
+   let sign=side.value==='Rechts'?1:-1;
+   side.parentNode.hidden=recess||mode.value==='Flucht';
+   if(recess){
+    const owner=book().groups.find(g=>g.walls.includes(e.id));
+    if(owner){
+     const ring=owner.ids.map(pos),origin=ring[0];
+     let sum=0;
+     ring.forEach((v,i)=>{const u=dif(v,origin),w=dif(ring[(i+1)%ring.length],origin);sum+=u.x*w.y-u.y*w.x});
+     const forward=owner.ids[owner.walls.indexOf(e.id)]===a.id;
+     sign=Math.sign(sum)*(forward?1:-1)*(mode.value==='Vorsprung'?-1:1)
+    }
+   }
+   const points=buildShape(mode.value,a,b,sign,mdNum(dist.value),mdNum(width.value),mdNum(depth.value));
    let g,idx;
+   if(['Rechteck','Anbau'].includes(mode.value)){
+    if(rissRingArea(points)===null||points.some((q,i)=>near(q,points[(i+1)%4])<.002))throw Error('Breite und Tiefe prüfen.');
+    if(mode.value==='Anbau'&&points.slice(0,2).some(q=>Math.min(near(q,a),near(q,b))>=.002)&&
+      (e.control!=null||e.labelOffset||e.hide||e.shift))throw Error('Die Bezugswand hat ein festgelegtes Maß oder eine angepasste Beschriftung. Vor dem Teilen prüfen.');
+    const matches=points.map(q=>book().pts.filter(p=>near(p,q)<.002));
+    if(matches.some(m=>m.length>1))throw Error('Mehrdeutige Ecke. Deckungsgleiche Punkte prüfen.');
+    if(book().groups.some(g=>g.ids.length===4&&matches.every(m=>m.length&&g.ids.includes(m[0].id))))throw Error('Dieser Umring ist bereits vorhanden.')
+   }
    if(recess){
     const groups=book().groups.filter(x=>x.walls.includes(e.id));
     if(groups.length!==1)throw Error('Eine eindeutige Gebäudewand wählen.');
     if(e.control!=null)throw Error('Diese Wand hat ein Kontrollmaß. Vor dem Teilen bitte prüfen.');
     g=groups[0];idx=g.walls.indexOf(e.id);
-    if(g.ids[idx]!==e.a||g.ids[(idx+1)%g.ids.length]!==e.b)throw Error('Reihenfolge der Gebäudeecken prüfen.');
-    if(reverse)points.reverse();
+    if(g.ids[idx]!==a.id)points.reverse();
     const ring=g.ids.map(pos);ring.splice(idx+1,0,...points);
     if(rissRingArea(ring)===null)throw Error('Der neue Umring überschneidet sich.');
    }
-   buildPreview=recess?[pos(e.a),...points,pos(e.b)]:points;
-   info.textContent=recess?'Die blaue Linie ersetzt die Wand. Beide Endpunkte bleiben erhalten.':'Die blaue Vorschau wird als eigene Linie angelegt.';
-   save.disabled=false;return {e,a:pos(e.a),b:recess?pos(e.b):b,points,g,idx}
+   buildPreview=recess?[pos(g.ids[idx]),...points,pos(g.ids[(idx+1)%g.ids.length])]:['Rechteck','Anbau'].includes(mode.value)?[...points,points[0]]:points;
+   info.textContent=recess?'Die blaue Linie ersetzt die Wand. Beide Endpunkte bleiben erhalten.':['Rechteck','Anbau'].includes(mode.value)?'Der blaue Umring nutzt die gemeinsame Wand.':'Die blaue Vorschau wird als eigene Linie angelegt.';
+   save.disabled=false;return {e,a:g?pos(g.ids[idx]):a,b:g?pos(g.ids[(idx+1)%g.ids.length]):b,points,g,idx}
   }catch(err){info.textContent=err.message}
  }
  for(const i of [wallPick,mode,dir,side,dist,width,depth])i.oninput=read;
@@ -861,7 +902,8 @@ function wall(e){
      if(!q.includes(other)&&Math.abs(dot(unit(pt,other),v))<.0001)q.push(other)
     }
    }
-   for(const g of book().groups)if(g.ids.some(id=>moves.has(id))&&rissRingArea(g.ids.map(id=>moves.get(id)||pos(id)))===null)error='Der Umring würde sich überschneiden.';
+   if(!error)error=HWR20.constraints(book().pts,book().edges,moves,e,.001,how.value==='1');
+    for(const g of book().groups)if(g.ids.some(id=>moves.has(id))&&rissRingArea(g.ids.map(id=>moves.get(id)||pos(id)))===null)error='Der Umring würde sich überschneiden.';
   }
   saveB.disabled=!!error;tip.classList.toggle('warn',!!error);
   tip.textContent=error||(moves.size?[...moves.keys()].map(id=>pos(id).name).join(', ')+' verschieben sich um '+m(Math.abs(n-L))+'.':'Kontrolle − Strecke: '+nf((n-L)*100,1)+' cm · Lage bleibt erhalten.');
@@ -879,7 +921,7 @@ function wall(e){
  let shift=inp(p,'Text entlang der Wand verschieben',e.shift||0);shift.type='range';shift.min=-5;shift.max=5;shift.step=.1;shift.oninput=()=>{delete e.labelOffset;e.shift=+shift.value;requestRender()};shift.onchange=commit;
  act(p,e.old?'Als Neubestand':'Als Altbestand',()=>{e.old=!e.old;done()});
  if(e.control!=null)act(p,'Kontrollmaß entfernen',()=>{delete e.control;done()});
- act(p,'Wand entfernen',()=>{if(confirm('Wand und zugehörigen Gebäudeumring lösen? Übrige Linien bleiben erhalten.')){book().groups=book().groups.filter(g=>!g.walls.includes(e.id));book().edges=book().edges.filter(o=>o!==e);done()}},'danger');while(extra.nextSibling)extra.append(extra.nextSibling);
+ act(p,'Wand entfernen',()=>{const count=book().groups.filter(g=>g.walls.includes(e.id)).length;if(confirm('Wand entfernen? Betroffene Gebäudeumringe werden aufgelöst ('+count+'). Übrige Linien bleiben erhalten.')){book().groups=book().groups.filter(g=>!g.walls.includes(e.id));book().edges=book().edges.filter(o=>o!==e);done()}},'danger');while(extra.nextSibling)extra.append(extra.nextSibling);
 }
 function buildingList(){
  let p=menu('Gebäude');for(const g of book().groups)entry(p,'home',g.name,go(()=>building(g)),g.num);entry(p,'plus','Gebäude zeichnen',go(()=>tool('Gebäude')))
@@ -888,7 +930,7 @@ function building(g,key){
  groupId=g.id;sidebar();let p=detail('Gebäude'),name=inp(p,'Bezeichnung',g.name),usage=inp(p,'Gebäudenutzung',g.usage?.text||''),num=inp(p,'Hausnummer',g.num),code=inp(p,'GFK oder BWF',g.code),state=sel(p,'Bestand',['Neu','Alt'],g.old?'Alt':'Neu');
  usage.placeholder='z. B. Wohnhaus oder Garage';
  let roof=act(p,'Überdachung · gestrichelt',()=>{name.value='Überdachung';code.value='BWF 1610';roof.dataset.dash='dash';roof.textContent='Gestrichelt beim Übernehmen'});
- act(p,'Übernehmen',()=>{g.name=name.value.trim()||'Gebäude';if(usage.value.trim())(g.usage??={}).text=usage.value.trim();else delete g.usage;g.num=num.value;g.code=code.value;g.old=state.value==='Alt';for(const id of g.walls){let e=side(id);e.old=g.old;if(roof.dataset.dash)e.dash='dash'}for(const id of g.ids)if(!book().groups.some(a=>a!==g&&a.ids.includes(id)))pos(id).old=g.old;done()},'primary');
+ act(p,'Übernehmen',()=>{g.name=name.value.trim()||'Gebäude';if(usage.value.trim())(g.usage??={}).text=usage.value.trim();else delete g.usage;g.num=num.value;g.code=code.value;g.old=state.value==='Alt';for(const id of g.walls){let e=side(id);if(book().groups.some(x=>x!==g&&x.walls.includes(id)))continue;e.old=g.old;if(roof.dataset.dash)e.dash='dash'}for(const id of g.ids)if(!book().groups.some(a=>a!==g&&a.ids.includes(id)))pos(id).old=g.old;done()},'primary');
  labelControls(p,g,'Gebäudetext');resetCaption(p,g);
  if(g.usage)labelControls(p,g.usage,'Nutzung');
  if(g.usage)act(p,'Nutzung zurück unter die Bezeichnung',()=>{delete g.usage.labelOffset;commit()});
@@ -933,7 +975,7 @@ function measurementBrowser(pick=false,tab='mine'){
  const p=menu(pick?'Punkt zuordnen':'Messpunkte');
  const groups=[['mine','Meine',ownMeasurements()],['nas','NAS',nasPoints()],['calc','Berechnet',MD.points.filter(a=>a.calculation)]];
  if(!pick)groups.push(['gps','GNSS',MD.points.filter(a=>a.gps)]);
- if(!pick)toggle90000(p);
+ if(!pick){toggle90000(p);act(p,'Messpunktkontrolle und Mittelwerte',controlOverview)}
  if(MD.points.some(a=>a.jobRole)&&MAP.loaded)entry(p,'map','NAS-Abgleich',()=>reviewJob(MD.points.filter(a=>a.jobRole),true));
  if(MD.points.some(a=>a.jobRole))entry(p,'layers','Importgruppen und Standpunkte',()=>reviewJob(MD.points.filter(a=>a.jobRole),true));
  const tabs=div(p,'sourceTabs');
@@ -1181,7 +1223,7 @@ function arcDialog(){
  a.onchange=b.onchange=reset;rows.oninput=reset;name.oninput=ready;addRound(false)
 }
 
-function calculate(){const p=menu('Berechnen');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);for(const t of ['Orthogonalpunkt','Geradenschnitt','Lotfußpunkt'])entry(p,'right',t,()=>computePoint(t));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
+function calculate(){const p=menu('Berechnen');entry(p,'right','Bogenschlag · zwei Radien',arcDialog);for(const t of ['Orthogonalpunkt','Geradenschnitt','Lotfußpunkt'])entry(p,'right',t,()=>computePoint(t));entry(p,'home','Vierte Rechteckecke',()=>ortho(true));entry(p,'sat','Messungen mitteln',gpsMenu);entry(p,'ruler','Messpunktkontrolle',controlOverview);note(p,'Konstruktionshilfe in der UTM-Ebene. Keine amtlich geprüfte Auswertung.')}
 function ortho(rect){
  let p=menu(rect?'Vierte Ecke':'Orthogonalpunkt'),ps=getP().filter(a=>!a.gps&&pointVisible(a));if(ps.length<(rect?3:2)){note(p,'Zuerst genügend Messpunkte mit Lagebezug importieren.');return}
  let list=ps.map((a,i)=>[i,a.name+' · '+(a.code||a.source||'')]),a=sel(p,'Basisanfang A',list,0),b=sel(p,'Basisende B',list,1),c=rect?sel(p,'Folgeecke C',list,2):null;
@@ -1305,13 +1347,12 @@ function readLeica(text,f){
  }
  for(const group of groups.values()){
   const avg=group.filter(a=>a.cls==='averaged'),raw=group.filter(a=>a.cls==='measured').sort((a,b)=>a.time.localeCompare(b.time));
-  if(group.some(a=>/^9000[1-4]$/.test(a.name)||targets.has(a.ref))){
+  if(group.some(a=>/^9\d{4}$/.test(a.name)||targets.has(a.ref))){
    for(const a of group){a.separate=true;rows.push(a)}
    continue
   }
-  for(const a of avg.length===1?avg:group){
-   if(avg.length===1)a.observations=raw.map(x=>({...x,set:[x.station,x.time.slice(11,19),x.ref].filter(Boolean).join(' · ')}));
-   if(avg.length>1||(!avg.length&&raw.length>1))a.ambiguous=true;
+  for(const a of group){
+   if(group.length>1&&a.cls==='measured')a.ambiguous=true;
    rows.push(a)
   }
  }
@@ -1320,7 +1361,7 @@ function readLeica(text,f){
  if(!crs)throw Error('Uneinheitliche Ostwerte. Bitte Koordinatensystem im Export prüfen.');
  for(const a of rows){
   const k=a.name;
-  a.jobRole=a.cls==='control'?'control':a.cls==='reference'?(stations.has(a.ref)?'station':'reference'):a.ambiguous||!['averaged','measured'].includes(a.cls)?'other':a.separate||/^9000[1-4]$/.test(k)?'base':controls.has(k)||/^Y+\d+$/i.test(k)?'check':/^\d+$/.test(k)&&+k>=1001&&+k<90000?'building':'other';
+  a.jobRole=a.cls==='control'?'control':a.cls==='reference'?(stations.has(a.ref)?'station':'reference'):a.ambiguous||!['averaged','measured'].includes(a.cls)?'other':a.separate||/^9\d{4}$/.test(k)?'base':controls.has(k)||/^Y+\d+$/i.test(k)?'check':/^\d+$/.test(k)&&+k>=1001&&+k<90000?'building':'other';
   if(a.jobRole==='station')a.targets=stations.get(a.ref);
   Object.assign(a,{id:mdUid(),crs,source:f.name,kind:roles[a.jobRole],jobHidden:a.jobRole!=='building',original:{name:k,e:a.e,n:a.n,z:a.z,crs,code:a.code}});
  }
@@ -1434,7 +1475,7 @@ function reviewJob(rows,editing,f){
   if(editing)rows.forEach((a,i)=>Object.assign(a,draft[i]));
   else {MD.points.push(...draft);if(incoming&&book().name==='Neuer Auftrag')book().name=incoming}
   close();pointView.ids=null;pointView.nas=false;F.layers.points=true;F.layers.names=true;
-  fieldSyncLayers();mdChange();commit();
+  fieldSyncLayers();fieldRefreshLinks();mdList();commit();
   if(MAP.loaded)showMatchNotice();
   const shown=MD.points.filter(a=>pointVisible(a)&&fieldPoint(a)&&!a.gps);
   if(shown.length)fieldFitPoints();else msg('Keine Punkte im aktuellen Kartenbezug sichtbar.');
@@ -1586,7 +1627,7 @@ async function receive(items,prior=null,nasOnly=false){
   if(!nasOnly&&result.list.length===1&&result.list[0].type==='manual'){
    const {file,kind}=result.list[0];
    if(kind==='Messdaten'){importMenu();await $('mdFile').onchange({target:{files:[file]}});return}
-   if(kind==='Projektdateien'){if(!changes||confirm('Projekt ersetzen?')){shut();loadProject(await file.text())}return}
+   if(kind==='Projektdateien'){shut();loadProject(await file.text());return}
   }
   quickReview(result,nasOnly)
  }catch(e){if(e.name!=='AbortError')line.textContent=e.message}
@@ -1771,7 +1812,7 @@ studioInit=()=>{
  act(p,'ZIP-Dateien öffnen',()=>chooseInput('Zip'));
  act(p,'Einzelne Dateien importieren',()=>chooseInput('Files'));
  const extra=el(p,'details','quickExtra');el(extra,'summary','','Projekt und weitere Optionen');
- act(extra,'Projekt öffnen',click('btnLoad'));act(extra,'Messpunkte laden',importMenu);
+ act(extra,'Lokale Aufträge',localProjects);act(extra,'Projekt öffnen',click('btnLoad'));act(extra,'Messpunkte laden',importMenu);
  act(extra,'Leere Skizze',()=>{studioStarted=true;fieldSetRissView(true);fieldCenter(s2w(CW/2,CH/2),2.3);tool('Gebäude')});act(extra,'Beispielhaus ausprobieren',demo);
  let toggle=el($('fieldLayer_nas').parentElement.parentElement,'label'),cb=el(toggle,'input');cb.type='checkbox';toggle.append(' Amtliche NAS-Punkte anzeigen');$('fieldLayer_nas').parentElement.after(toggle);
  $('fieldLayers').addEventListener('click',()=>{cb.checked=pointView.nas});
@@ -1813,10 +1854,258 @@ studioInit=()=>{
  $('fieldLayersDialog').addEventListener('close',()=>{if(F.layers.online||MAP.loaded)studioStarted=true});
  $('fxMenu').addEventListener('close',()=>{$f('Menu').oninput=null});
  window.addEventListener('keydown',e=>{if(e.target.closest?.('.fx')&&e.target.matches('input,select,textarea'))e.stopPropagation()},true);
- window.addEventListener('beforeunload',e=>{if(changes){e.preventDefault();e.returnValue=''}});
+ window.addEventListener('beforeunload',e=>{if(changes||localError){e.preventDefault();e.returnValue=''}});
  window.addEventListener('keydown',e=>{if(!F.mode||document.querySelector('dialog[open]')||e.target.matches('input,textarea,select'))return;
  if(e.key==='Escape'){studioDismiss();tool('Auswahl')}else if(e.key==='Enter'&&chain.length)finish(active==='Gebäude')});
  if(!MAP.loaded&&!MD.points.length){F.layers.online=false;fieldSetRissView(true);fieldSyncLayers()}
- studioSync();
+ studioSync();localInit();
 };
+/* Project integration – inside the field studio closure. */
+let localId=null,localRevision=0,localBusy=false,localReady=false,localTimer,localQueue=Promise.resolve(),localBlank,localError='';
+const localKey='hwr20-last-project';
+function localStatus(t,error=false){const e=$f('LocalStatus');if(e){e.textContent=t;e.classList.toggle('warn',error);e.title=error?localError:'Lokaler Speicher auf diesem Gerät'}}
+// Keep view-only changes separate from substantive revisions and large NAS data.
+let lastContent='',lastNas=null,writing=0;
+function localCapture(compact=false){
+ const order=F.order?{regions:F.order.regions,code:F.order.code,visible:F.order.visible}:null;
+ const data={v:2,objects:S.objects,page:S.page,grid:S.grid,style:S.style,gnss:gnProject(),measureData:mdProject(),map:MAP.loaded?mapProjectConfig():MAP.projectMap,
+ field:{version:1,mode:F.mode,box:F.box,nas:compact?null:F.nas,order,layers:F.layers,basemap:F.basemap,rissView:F.rissView,wallMeasures:F.wallMeasures,print:F.print,rissColor:RISS.color,rissColors:rissColors(),rissWallDash:RISS.wallDash,view:{zoom:S.view.zoom,center:s2w(CW/2,CH/2)}},
+ studio20:{nasPoints:pointView.nas,pointIds:pointView.ids?[...pointView.ids]:null,docIndex,docPage,docScale,stage,old,angle,angleUnit}};
+ if(compact){delete data.field.view;delete data.studio20.docScale;delete data.studio20.docPage;delete data.studio20.docIndex}
+ return {name:book().name,data:JSON.stringify(data),docs:[...docs]}
+}
+function viewState(){return {zoom:S.view.zoom,center:s2w(CW/2,CH/2),docIndex,docPage,docScale}}
+function saveView(){
+ if(!localRevision)return;
+ try{localStorage.setItem('hwr20-view-'+localId,JSON.stringify({...viewState(),revision:localRevision}))}catch{}
+}
+function localSignature(s){return s.data+'|'+s.docs.map(d=>[d.name,d.size,d.lastModified,d.demo]).join('|')}
+function localFail(e){localError=e.name==='QuotaExceededError'?'Nicht genügend Speicherplatz. Bitte Projekt manuell sichern.':(e.message||'Lokaler Speicher nicht verfügbar.');localStatus('Speicherung fehlgeschlagen',true);changes=true}
+function localRemember(){try{localStorage.setItem(localKey,localId)}catch{}}
+function localSave(force=false){
+ if(!localReady||localBusy)return Promise.resolve(false);
+ const content=localSignature(localCapture(true)),nas=F.nas,id=localId;
+ if(!force&&content===lastContent&&nas===lastNas&&!localError&&!writing){saveView();localStatus('Gespeichert');changes=false;return Promise.resolve(true)}
+ const snapshot=localCapture();writing++;
+ localQueue=localQueue.catch(()=>{}).then(async()=>{
+  if(id!==localId)return false;
+  if(!force&&content===lastContent&&nas===lastNas){localStatus('Gespeichert');return true}
+  localStatus('Wird gespeichert …');
+  try{const p=await HWR20.put(id,snapshot,localRevision);localRevision=p.revision;lastContent=content;lastNas=nas;saveView();localRemember();localError='';localStatus('Gespeichert');changes=localSignature(localCapture(true))!==content||nas!==F.nas;return true}
+  catch(e){localFail(e);return false}
+ }).finally(()=>writing--);
+ return localQueue
+}
+function localSchedule(){if(!localReady||localBusy)return;clearTimeout(localTimer);localStatus('Wird gespeichert …');localTimer=setTimeout(()=>localSave(),300)}
+function localApply(snapshot,id,revision){
+ localBusy=true;clearTimeout(localTimer);
+ try{
+  const d=JSON.parse(snapshot.data);
+  originalProjectLoad(snapshot.data);
+  docs=snapshot.docs||[];files=docs.filter(x=>!x.demo).map(file=>({file,kind:'Feldrisse und Bilder'}));
+  const opt=d.studio20||{};pointView.nas=opt.nasPoints!==false;pointView.ids=Array.isArray(opt.pointIds)?new Set(opt.pointIds):null;
+  docIndex=Math.min(docs.length-1,Math.max(0,opt.docIndex||0));if(docIndex<0)docIndex=0;
+  docPage=opt.docPage||1;docScale=opt.docScale||1;stage=opt.stage||'Riss';controlHighlight=null;old=!!opt.old;angle=opt.angle??90;angleUnit=opt.angleUnit||'°';
+  localId=id;localRevision=revision;changes=false;studioSync();
+  try{const v=JSON.parse(localStorage.getItem('hwr20-view-'+id));if(revision&&v?.revision===revision){fieldCenter(v.center,v.zoom);docIndex=v.docIndex;docPage=v.docPage;docScale=v.docScale}}catch{}
+  lastContent=localSignature(localCapture(true));lastNas=F.nas;localRemember();localStatus('Gespeichert')
+ }finally{localBusy=false}
+}
+let originalProjectLoad;
+async function localChange(snapshot,id=(crypto.randomUUID?.()||nid()),revision=0){
+ if(localBusy)return;
+ if(!await localSave())return toast(localError||'Aktuellen Auftrag zuerst sichern.','warn');
+ if(localBusy)return;
+ localApply(snapshot,id,revision);
+ if(!revision){await localSave(true)}
+}
+async function localManual(){
+ try{
+  if(S.editing)commitText();
+  const s=localCapture(),d=JSON.parse(s.data);
+  d.studio20.docs=await Promise.all(s.docs.map(async f=>{
+   if(f.demo)return {name:f.name,demo:true};
+   return {name:f.name,type:f.type,lastModified:f.lastModified,base64:await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(r.error);r.readAsDataURL(f)})}
+  }));
+  download(new Blob([JSON.stringify(d)],{type:'application/json'}),'HWR_'+s.name.replace(/[^\w-]/g,'_')+'_'+stamp()+'.json');toast('Vollständige Projektkopie erstellt.','ok')
+ }catch(e){toast('Export fehlgeschlagen: '+e.message,'err')}
+}
+async function localProjects(){
+ const p=menu('Lokale Aufträge');
+ note(p,'Nur auf diesem Gerät gespeichert. Beim Löschen der Websitedaten gehen lokale Aufträge verloren. Regelmäßig eine Projektdatei sichern.');
+ if(localError)div(p,'warn',localError);
+ act(p,'Vollständige Projektdatei sichern',localManual);
+ act(p,'Projektdatei importieren',click('btnLoad'));
+ act(p,'Neuer Auftrag',async()=>{shut();await localChange(localBlank)});
+ act(p,'Aktuellen Auftrag als Kopie sichern',async()=>{
+  await localSave();const snap=localCapture(),d=JSON.parse(snap.data);d.measureData.sketch.name=snap.name+' · Kopie';snap.name=d.measureData.sketch.name;snap.data=JSON.stringify(d);
+  try{const id=crypto.randomUUID?.()||nid(),rec=await HWR20.put(id,snap,0);localApply(rec.current,id,rec.revision);shut()}catch(e){localFail(e);localProjects()}
+ });
+ try{
+  const records=await HWR20.list();if(!p.open)return;
+  for(const rec of records){
+   const section=el(p,'details');el(section,'summary','',rec.name+(rec.id===localId?' · geöffnet':'')+' · '+new Date(rec.updated).toLocaleString('de-DE'));
+   act(section,'Öffnen',async()=>{if(rec.id===localId){shut();return}shut();await localChange(rec.current,rec.id,rec.revision)});
+   act(section,'Umbenennen',async()=>{const name=prompt('Auftragsname',rec.name)?.trim();if(!name)return;
+    if(rec.id===localId){book().name=name;commit();await localSave();return localProjects()}
+    try{const d=JSON.parse(rec.current.data);d.measureData.sketch??={pts:[],edges:[],groups:[]};d.measureData.sketch.name=name;await HWR20.put(rec.id,{...rec.current,name,data:JSON.stringify(d)},rec.revision);localProjects()}catch(e){localFail(e);localProjects()}
+   });
+   for(const [i,snap] of rec.history.entries())act(section,'Sicherungsstand '+(i+1)+(snap.savedAt?' · '+new Date(snap.savedAt).toLocaleString('de-DE'):'')+' wiederherstellen (als Kopie)',async()=>{shut();await localChange(snap)});
+   if(rec.id!==localId)act(section,'Duplizieren',async()=>{const snap=structuredClone(rec.current),d=JSON.parse(snap.data);d.measureData.sketch.name=snap.name+' · Kopie';snap.name=d.measureData.sketch.name;snap.data=JSON.stringify(d);try{const id=crypto.randomUUID?.()||nid();await HWR20.put(id,snap,0);localProjects()}catch(e){localFail(e);localProjects()}});
+   if(rec.id!==localId)act(section,'Löschen',async()=>{if(!confirm('Auftrag '+rec.name+' mit allen lokalen Sicherungsständen löschen?'))return;try{await HWR20.remove(rec.id,rec.revision);localStorage.removeItem('hwr20-view-'+rec.id);localProjects()}catch(e){localFail(e);localProjects()}});
+  }
+ }catch(e){localFail(e);note(p,localError)}
+}
+async function localInit(){
+ originalProjectLoad=loadProject;
+ fieldSave=localManual;$('btnSave').onclick=localManual;
+ loadProject=async raw=>{
+  try{const d=JSON.parse(raw);if(!Array.isArray(d.objects))throw Error('Keine HWR-Projektdatei.');
+   const imported=(d.studio20?.docs||[]).map(f=>f.demo?{name:f.name,demo:true}:new File([Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0))],f.name,{type:f.type,lastModified:f.lastModified}));
+   if(d.studio20)delete d.studio20.docs;
+   d.field??={version:1,mode:true,rissView:true};
+   await localChange({name:d.measureData?.sketch?.name||'Import',data:JSON.stringify(d),docs:imported})
+  }catch(e){toast('Projektimport fehlgeschlagen: '+e.message,'err')}
+ };
+ window.hwr20Schedule=localSchedule;localBlank=localCapture();localId=crypto.randomUUID?.()||nid();
+ $('app').inert=true;
+ try{const id=localStorage.getItem(localKey),rec=id?await HWR20.get(id):null;if(rec)localApply(rec.current,id,rec.revision)}
+ catch(e){localFail(e)}
+ finally{$('app').inert=false;localReady=true}
+ if(!localRevision){await localSave()} 
+ let touched=true;
+ for(const ev of ['pointerup','wheel','input','change','keyup','resize'])window.addEventListener(ev,()=>{touched=true},{capture:true,passive:true});
+ setInterval(()=>{if(localReady&&!localBusy&&!localError&&(touched||changes)){touched=false;localSave()}},2500);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)localSave()});
+ window.addEventListener('pagehide',()=>localSave());
+}
+
+let angleUnit='°',controlHighlight=null;
+function lengthEntry(){
+ if(!chain.length)return;
+ const p=menu('Wand mit Länge setzen'),a=chain.at(-1).p,b=chain.at(-2)?.p;
+ const base=b?Math.atan2(a.y-b.y,a.x-b.x):0;
+ const def=pointer?Math.atan2(pointer.y-a.y,pointer.x-a.x)-base:0;
+ const l=inp(p,'Länge (m)',pointer?nf(near(a,pointer)/2,2):'',true);
+ const unitPick=sel(p,'Winkeleinheit',['°','gon'],angleUnit);
+ const bearing=inp(p,b?'Winkel zur vorherigen Wand · im Uhrzeigersinn':'Winkel ab Osten · im Uhrzeigersinn',nf(def*(angleUnit==='gon'?200:180)/Math.PI,2),true);
+ const info=note(p,'Winkel 0 setzt die Wand gerade fort.');
+ unitPick.onchange=()=>{const v=mdNum(bearing.value);if(Number.isFinite(v))bearing.value=nf(v*(unitPick.value==='gon'?200/180:180/200),3);angleUnit=unitPick.value};
+ act(p,'Wand setzen',()=>{
+  const length=mdNum(l.value),dir=mdNum(bearing.value);
+  if(!Number.isFinite(length)||length<=0||length>100000||!Number.isFinite(dir))return msg('Länge und Winkel prüfen.');
+  const rad=base+dir*Math.PI/(angleUnit==='gon'?200:180),q=add(a,{x:Math.cos(rad),y:Math.sin(rad)},length*2);
+  if(chain.some(x=>near(x.p,q)<.002))return msg('Ecke bereits gewählt. Gebäude über Schließen abschließen.');
+  dashes.push(dash);chain.push({p:q});pointer=null;shut();toolbar();requestRender()
+ },'primary')
+}
+function alignFirst(w){
+ if(!angle||chain.length!==1)return w;
+ const a=chain[0].p,dist=near(a,w);if(dist<.002)return w;
+ let best=null,err=8*Math.PI/180;
+ for(const e of book().edges){
+  const u=pos(e.a),v=pos(e.b);if(!u||!v||near(u,v)<.002)continue;
+  const dir=Math.atan2(v.y-u.y,v.x-u.x),bearing=Math.atan2(w.y-a.y,w.x-a.x),step=angle*Math.PI/180;
+  const t=dir+Math.round((bearing-dir)/step)*step,delta=Math.abs(Math.atan2(Math.sin(t-bearing),Math.cos(t-bearing)));
+  if(delta<err){best=t;err=delta}
+ }
+ return best===null?w:add(a,{x:Math.cos(best),y:Math.sin(best)},dist)
+}
+function controlGroups(){return book().controlGroups||[]}
+function controlLimits(){return book().controlLimits||[10,20]}
+function controlRows(){
+ const raw=[];
+ for(const a of MD.points){
+  if(a.nas||a.controlGroup||a.calculation||a.cls==='averaged'&&!a.observations?.length)continue;
+  if(a.observations?.length){
+   for(const [i,p] of a.observations.entries()){
+    if(!Number.isFinite(p.e)||!Number.isFinite(p.n)||p.id&&MD.points.some(q=>q.id===p.id))continue;
+    const c=p.crs??a.crs;if(!fieldCompatible(c))continue;
+    raw.push({...p,id:a.id+'::'+i,name:p.name||a.name,source:a.source,code:p.code||a.code,crs:c,e:p.e-fieldPrefix(c),parent:a.id})
+   }
+  }else if(fieldPoint(a)){
+   raw.push({...a,e:a.e-fieldPrefix(a.crs)})
+  }
+ }
+ return raw
+}
+function controlStats(g){return HWR20.stats(g.samples.filter(p=>!g.excluded.includes(p.id)))}
+const controlNames={gray:'Ohne Kontrolle',green:'Innerhalb',yellow:'Erhöht',red:'Überschritten'};
+function controlEditor(existing){
+ const group=existing?structuredClone(existing):{id:nid(),name:'',samples:[],excluded:[]};
+ const p=menu(existing?'Kontrollmessungen bearbeiten':'Messungen zusammenfassen');
+ note(p,'Links die Einzelmessung auswählen, rechts die Verwendung im Mittel aktivieren. Nur Messungen desselben Punktes wählen. Originale bleiben erhalten.');
+ const name=inp(p,'Punktnummer des Mittels',group.name),search=inp(p,'Punktnummer, Datei oder Standpunkt');
+ const rows=controlRows(),selected=new Map(group.samples.map(s=>[s.id,s])),list=div(p,'sourceResults'),out=div(p,'controlSummary');
+ function render(){
+  list.replaceChildren();out.replaceChildren();
+  const q=search.value.toLowerCase(),matches=rows.filter(a=>[a.name,a.source,a.station,a.setup,a.time,a.code,a.ref].join(' ').toLowerCase().includes(q));
+  const choices=[...selected.values(),...matches.filter(a=>!selected.has(a.id)).slice(0,100)];
+  for(const a of choices){
+   const line=div(list,'controlRow'),pick=el(line,'input');pick.type='checkbox';pick.checked=selected.has(a.id);
+   const desc=div(line,'grow');el(desc,'strong','',a.name+' · '+nf(a.e,3)+' / '+nf(a.n,3));el(desc,'small','',[a.source,a.station,a.setup,a.time,a.ref].filter(Boolean).join(' · '));
+   pick.setAttribute('aria-label','Messung '+a.name+' '+a.id+' auswählen');
+   pick.onchange=()=>{if(pick.checked)selected.set(a.id,a);else selected.delete(a.id);render()};
+   if(pick.checked){const use=el(line,'input');use.type='checkbox';use.checked=!group.excluded.includes(a.id);use.title='Für Mittel verwenden';use.setAttribute('aria-label','Messung '+a.name+' im Mittel verwenden');use.onchange=()=>{group.excluded=group.excluded.filter(x=>x!==a.id);if(!use.checked)group.excluded.push(a.id);render()}}
+  }
+  group.samples=[...selected.values()];
+  if(matches.length>100)note(list,'Suche eingrenzen · maximal 100 weitere Treffer.');
+  try{
+   const r=controlStats(group),color=HWR20.grade(r,controlLimits());data(out,'Kontrollstatus',controlNames[color]).classList.add('control-'+color);
+   data(out,'Anzahl',r.count+' / '+group.samples.length);data(out,'E / N',nf(r.e,3)+' / '+nf(r.n,3));data(out,'Höhe',r.z===null?'–':nf(r.z,3));data(out,'Größter Punktabstand',nf(r.max,2)+' mm');
+   group.samples.filter(a=>!group.excluded.includes(a.id)).forEach((a,i)=>{const d=r.residuals[i];data(out,a.name+' · '+(a.station||a.time||a.ref||i+1),'ΔE '+nf(d.de,2)+' · ΔN '+nf(d.dn,2)+' · ΔH '+(d.dz===null?'–':nf(d.dz,2))+' mm')})
+  }catch{note(out,'Mindestens eine Einzelmessung einschließen.')}
+ }
+ search.oninput=render;render();
+ act(p,'Mittelwert bestätigen',()=>{
+  if(!name.value.trim())return msg('Punktnummer eingeben.');
+  let r;try{r=controlStats(group)}catch(e){return msg(e.message)}
+  if(r.count<2)return msg('Mindestens zwei Einzelmessungen auswählen.');
+  const activeSamples=group.samples.filter(a=>!group.excluded.includes(a.id));
+  if(new Set(activeSamples.map(a=>a.parent||a.id)).size!==activeSamples.length && activeSamples.some(a=>!a.parent&&activeSamples.some(b=>b.parent===a.id)))return msg('Original und daraus gebildetes Mittel nicht doppelt verwenden.');
+  if(new Set(activeSamples.map(a=>a.crs)).size>1)return msg('Unterschiedliche Koordinatenbezüge. Bitte zuerst fachlich vereinheitlichen.');
+  const limits=controlLimits();
+  if(HWR20.grade(r,limits)!=='green'&&!confirm('Auffällige Messungen · maximaler Abstand '+nf(r.max,2)+' mm. Grün bis '+nf(limits[0],2)+' mm, Gelb bis '+nf(limits[1],2)+' mm. Sind alle Messungen tatsächlich vom selben Punkt? Mittel trotzdem übernehmen?'))return;
+  const id=existing?.pointId||nid(),current=MD.points.find(a=>a.id===id),linked=book().pts.filter(q=>q.ref===id);
+  if(linked.length&&!confirm('Der abgeleitete Mittelwert ändert sich. Zugeordnete Skizzenecken ebenfalls aktualisieren? Kontrollmaße bleiben erhalten.'))return;
+  group.name=name.value.trim();group.pointId=id;
+  const crs=activeSamples[0].crs;
+  const point={id,name:group.name,e:r.e+fieldPrefix(crs),n:r.n,z:r.z,crs,code:activeSamples[0].code||'',source:'Bestätigte Mehrfachmessung',kind:'Mittelwert',controlGroup:group.id};
+  if(!fieldPoint(point))return msg('Koordinatenbezug prüfen.');
+  if(current)Object.assign(current,point);else MD.points.push(point);
+  for(const q of linked){Object.assign(q,fieldPoint(point),{name:point.name,code:point.code})}
+  book().controlGroups??=[];const i=controlGroups().findIndex(g=>g.id===group.id);if(i<0)controlGroups().push(group);else controlGroups()[i]=group;
+  MD.visible=true;F.layers.points=true;fieldSyncLayers();fieldRefreshLinks();mdList();commit();controlOverview()
+ },'primary')
+}
+function controlOverview(){
+ const p=menu('Messpunktkontrolle'),settings=el(p,'details');el(settings,'summary','','Toleranzen (Projekt)');note(settings,'Beispielgrenzen für horizontalen Maximalabstand, keine amtlichen Grenzwerte.');
+ const limits=controlLimits(),green=inp(settings,'Grün bis (mm)',limits[0],true),yellow=inp(settings,'Gelb bis (mm)',limits[1],true);
+ act(settings,'Toleranzen übernehmen',()=>{const a=mdNum(green.value),b=mdNum(yellow.value);if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<a)return msg('Grenzwerte prüfen.');book().controlLimits=[a,b];commit();controlOverview()});
+ act(p,'Mehrfachmessung anlegen',()=>controlEditor(),'primary');
+ const controls=div(p,'controlFilters');const filter=sel(controls,'Anzeigen',['Alle Punkte','Gebäudepunkte','Noch nicht zugeordnet','Mehrfach gemessen','Auffällig','Amtliche Punkte','Standpunkte und Anschlusspunkte','90000er-Punkte']);
+ const query=inp(controls,'Punktnummer oder Quelle'),body=div(p,'controlTable');
+ function draw(page=0){
+  body.replaceChildren();body.scrollTop=0;const groups=controlGroups(),rows=MD.points.concat(nasPoints()),q=query.value.toLowerCase();
+  const selected=rows.filter(a=>{
+   const g=groups.find(g=>g.pointId===a.id),link=book().pts.find(p=>p.ref===a.id),status=g?HWR20.grade(controlStats(g),controlLimits()):'gray';
+   return [a.name,a.source,a.code].join(' ').toLowerCase().includes(q)&&[true,a.jobRole==='building'||!!link,!link&&!a.nas,!!g,status==='yellow'||status==='red',!!a.nas,['station','reference','base','control','check'].includes(a.jobRole),/^9\d{4}$/.test(a.name)][filter.selectedIndex]
+  });
+  const start=page*250,nav=div(body,'fl');
+  btn(nav,'','Zurück',()=>draw(page-1)).disabled=page===0;
+  el(nav,'small','grow',selected.length?(start+1)+'–'+Math.min(start+250,selected.length)+' von '+selected.length:'Keine Treffer');
+  btn(nav,'','Weiter',()=>draw(page+1)).disabled=start+250>=selected.length;
+  const table=el(body,'table');const head=el(table,'tr');
+  for(const col of ['Punkt','Code','Verfahren / Quelle','Anz.','E','N','H','Max. mm','Status','Ecke','Aktion'])el(head,'th','',col);
+  for(const a of selected.slice(start,start+250)){
+   const g=groups.find(g=>g.pointId===a.id),r=g?controlStats(g):null,status=r?HWR20.grade(r,controlLimits()):'gray',link=book().pts.find(p=>p.ref===a.id);
+   const tr=el(table,'tr'),td=el(tr,'td');btn(td,'',a.name,()=>{controlHighlight=a.id;if(a.nas){shut();pointView.ids=null;pointView.nas=true;F.layers.nas=true;MAP.layers.punkte=true;fieldSetRissView(false);fieldSyncLayers();if(fieldPoint(a))fieldCenter(fieldPoint(a));requestRender()}else focusMeasurements([a])});
+   for(const val of [a.code||'–',a.kind||a.source||'–',r?.count??1,nf(a.e-fieldPrefix(a.crs),3),nf(a.n,3),Number.isFinite(a.z)?nf(a.z,3):'–',r?nf(r.max,2):'–',controlNames[status],link?.name||'–'])el(tr,'td',val===controlNames[status]?'control-'+status:'',String(val));
+   const action=el(tr,'td');if(g)btn(action,'','Bearbeiten',()=>controlEditor(g));
+  }
+  
+ }
+ filter.onchange=query.oninput=()=>draw();draw()
+}
+
 })();
